@@ -69,19 +69,7 @@ export const MELEE_MEDALS: MedalRule = {
   unit: 'place',
 };
 
-export const TEA_MEDALS: MedalRule = {
-  game: 'tea-dunk',
-  key: 'crinklecut.teaDunk.medal',
-  measure: "each game's total score across three dunks (depth × time, with a bonus for a fragile biscuit)",
-  better: 'higher',
-  // points for a 3-biscuit game; wide bronze, narrower silver, hard gold
-  // Set from scripts/tea-sim.ts: timid play is almost always bronze and never
-  // gold, a skilled player takes gold only sometimes, and holding too long (breaks) costs you.
-  thresholds: { bronze: 320, silver: 800, gold: 1160 },
-  unit: 'pts',
-};
-
-export const MEDAL_RULES: MedalRule[] = [PLANE_MEDALS, DISC_GOLF_MEDALS, SPLIT_MEDALS, ROBOT_MEDALS, MELEE_MEDALS, TEA_MEDALS];
+export const MEDAL_RULES: MedalRule[] = [PLANE_MEDALS, DISC_GOLF_MEDALS, SPLIT_MEDALS, ROBOT_MEDALS, MELEE_MEDALS];
 
 // ---- formatting --------------------------------------------------------------------
 export const fmtVsPar = (d: number) => (d === 0 ? 'E' : d > 0 ? `+${d}` : `−${-d}`);
