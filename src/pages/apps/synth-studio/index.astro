@@ -1,0 +1,39 @@
+---
+import Base from '../../../layouts/Base.astro';
+import SynthStudio from '../../../components/SynthStudio.astro';
+---
+<Base title="Synth Studio · CrinkleCutSnV's playground" description="An eight-track synth studio in your browser: synths, a drum machine, a sampler and a mixer. Record a song and export it as WAV, stems or MIDI.">
+  <section class="wrap game-page">
+    <div class="title-row">
+      <h1>Synth Studio 🎹</h1>
+      <a class="back" href="/">← All apps</a>
+    </div>
+    <p class="lede">Eight tracks of synths, drums and samples. Play the keys or pads, record with snap to keep it in time, mix it, then export a WAV, stems or MIDI.</p>
+    <SynthStudio />
+    <details class="how">
+      <summary>How it works</summary>
+      <ul>
+        <li><b>Tracks.</b> Pick a track with the numbered buttons. Each one is a synth 🎹, a drum machine 🥁 or a sampler 🎤 (change it in the Tracks tab).</li>
+        <li><b>Recording.</b> Tap ● to record the selected track. You get a one-bar count-in (switch it off at the top), then play the keys or pads. Notes snap to the grid you pick under <i>Snap</i>. You can snap a take again later with “Snap to …”.</li>
+        <li><b>Drums.</b> Tap steps to build up to four patterns (A–D), then choose which pattern plays in each bar along the bottom.</li>
+        <li><b>Sampler.</b> Record from the microphone or load an audio file, trim it and normalise it. Then play it across the keys, put it on the drum machine’s Sample pad or drop it on the timeline. Mic takes start on the next bar and can be trimmed to whole bars.</li>
+        <li><b>Timeline.</b> Drag along the ruler to set a loop. Drag across a lane to pick whole bars to copy, move or clear. Drag clips to move them, or their right edge to trim. Everything snaps to bar lines.</li>
+        <li><b>Mixer.</b> Volume, pan, mute, solo, a filter (low-pass, high-pass or band-pass with cutoff and resonance) and delay and reverb sends for every track. Drag knobs up and down; double-tap to reset.</li>
+        <li><b>Export.</b> The Song tab renders the whole song to a WAV, every track as WAV stems in a zip (same length, all from bar 1, ready for a DAW), a MIDI file (drums on channel 10), or a project file you can import again later.</li>
+        <li><b>On a computer?</b> Keys A–; play notes (W, E, T, Y, U, O and P are the black keys). Z and X change octave, Space plays and stops, and R records.</li>
+      </ul>
+      <p class="small">Everything stays on your device: songs and samples are saved in this browser. On iPhone, if you can’t hear anything, check the silent switch.</p>
+    </details>
+  </section>
+</Base>
+<style>
+  .game-page { padding-bottom: 2rem; }
+  .title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); margin: .25rem 0 .4rem; }
+  .lede { margin: 0 0 .6rem; max-width: 70ch; opacity: .85; }
+  .back { font-weight: 700; text-decoration: none; }
+  .how { margin-top: 1.5rem; max-width: 70ch; line-height: 1.5; }
+  .how summary { font-weight: 800; cursor: pointer; }
+  .small { font-size: .9rem; opacity: .75; }
+  @media (max-width: 600px) { .lede { font-size: .92rem; } }
+</style>

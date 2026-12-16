@@ -57,5 +57,15 @@ export const apps: AppCard[] = [
     colour: '#ffadad',
     tags: ['Game', 'Autobattler', 'Canvas'],
     status: 'new',
+  },
+  {
+    slug: 'synth-studio',
+    title: 'Synth Studio',
+    blurb: 'An eight-track studio in your pocket: synths, a drum machine, a sampler with the mic, and a mixer with filters, delay and reverb. Record with snap to stay in time, then export a WAV, stems or MIDI.',
+    emoji: '🎹',
+    icon: '/icons/synth-studio.svg',
+    colour: '#b388eb',
+    tags: ['Music', 'Synth', 'Web Audio'],
+    status: 'new',
   }
 ];

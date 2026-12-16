@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90" fill="none" stroke="#2b2d42" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  <!-- a little synth: knobs, faders and a keyboard -->
+  <rect x="6" y="10" width="108" height="72" rx="10" fill="#fffaf0" />
+  <rect x="6" y="10" width="108" height="30" rx="10" fill="#2b2d42" />
+  <circle cx="22" cy="25" r="7" fill="#ff7a59" stroke="#fffaf0" stroke-width="3" />
+  <path d="M22 25l3-5" stroke="#fffaf0" stroke-width="3" />
+  <circle cx="42" cy="25" r="7" fill="#48cae4" stroke="#fffaf0" stroke-width="3" />
+  <path d="M42 25l-4-4" stroke="#fffaf0" stroke-width="3" />
+  <path d="M62 17v16M76 17v16M90 17v16M104 17v16" stroke="#fffaf0" stroke-width="2.5" />
+  <rect x="58" y="24" width="8" height="5" rx="1.5" fill="#f2c94c" stroke="#fffaf0" stroke-width="2" />
+  <rect x="72" y="19" width="8" height="5" rx="1.5" fill="#7bd389" stroke="#fffaf0" stroke-width="2" />
+  <rect x="86" y="27" width="8" height="5" rx="1.5" fill="#f15bb5" stroke="#fffaf0" stroke-width="2" />
+  <rect x="100" y="21" width="8" height="5" rx="1.5" fill="#b388eb" stroke="#fffaf0" stroke-width="2" />
+  <path d="M20 40v42M34 40v42M48 40v42M62 40v42M76 40v42M90 40v42M104 40v42" stroke-width="3" />
+  <path d="M15 40h9v22h-9zM29 40h9v22h-9zM57 40h9v22h-9zM71 40h9v22h-9zM85 40h9v22h-9z" fill="#2b2d42" stroke-width="2" />
+  <path d="M43 42c3-6 7 6 10 0" stroke="#ff7a59" stroke-width="3" />
+</svg>
