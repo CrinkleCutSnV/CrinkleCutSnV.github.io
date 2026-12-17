@@ -7,11 +7,11 @@ export type TrackKind = 'synth' | 'drums' | 'sampler';
 export type FilterType = 'lowpass' | 'highpass' | 'bandpass';
 export type Wave = 'sine' | 'square' | 'sawtooth' | 'triangle';
 
-export const DRUM_VOICES = ['kick', 'snare', 'clap', 'hat', 'openhat', 'tom', 'rim', 'sample'] as const;
+export const DRUM_VOICES = ['kick', 'snare', 'clap', 'hat', 'openhat', 'tom', 'rim', 'splash', 'sample'] as const;
 export type DrumVoice = (typeof DRUM_VOICES)[number];
-export const DRUM_LABEL: Record<DrumVoice, string> = { kick: 'Kick', snare: 'Snare', clap: 'Clap', hat: 'Hi-hat', openhat: 'Open hat', tom: 'Tom', rim: 'Rim', sample: 'Sample' };
+export const DRUM_LABEL: Record<DrumVoice, string> = { kick: 'Kick', snare: 'Snare', clap: 'Clap', hat: 'Hi-hat', openhat: 'Open hat', tom: 'Tom', rim: 'Rim', splash: 'Splash', sample: 'Sample' };
 /** General MIDI drum notes (channel 10). */
-export const GM_DRUM: Record<DrumVoice, number> = { kick: 36, snare: 38, clap: 39, hat: 42, openhat: 46, tom: 45, rim: 37, sample: 56 };
+export const GM_DRUM: Record<DrumVoice, number> = { kick: 36, snare: 38, clap: 39, hat: 42, openhat: 46, tom: 45, rim: 37, splash: 55, sample: 56 };
 export const MAX_STEPS = 32;
 export const PATTERNS = 4;
 export const PATTERN_NAMES = ['A', 'B', 'C', 'D'];

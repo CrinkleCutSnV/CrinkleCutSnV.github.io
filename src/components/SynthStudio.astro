@@ -14,6 +14,7 @@
         <button type="button" class="tb sm" data-bpm-up aria-label="Faster">+</button>
       </div>
     </div>
+    <canvas class="ss-viz" data-viz role="button" tabindex="0" aria-label="Sound visualiser: tap to change the display" data-noswipe></canvas>
   </div>
   <div class="ss-opts">
     <div class="seg seg--snap" data-snap role="group" aria-label="Snap"></div>
@@ -392,4 +393,283 @@
   .theme-sw i { flex: 1; }
   .tog[data-new-top] { background: var(--ss-sel); }
   .ss select { color: var(--ink); background-color: var(--ss-surface); }
+
+  /* ---------- brushed / machined metal for the dark themes ---------- */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) {
+    --m-brush: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='300'%20height='160'%3E%3Cfilter%20id='b'%20x='0'%20y='0'%20width='100%25'%20height='100%25'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.012%200.9'%20numOctaves='3'%20seed='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA%20type='linear'%20slope='0.55'%20intercept='0'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect%20width='100%25'%20height='100%25'%20filter='url%28%23b%29'/%3E%3C/svg%3E");
+    --m-brush-size: 300px 160px;
+  }
+  /* Terminator: brushed gunmetal / titanium */
+  html[data-ss-theme='terminator'] {
+    --m-chassis: radial-gradient(ellipse at 50% 0%, #34373e 0%, #1d1f24 45%, #101114 100%);
+    --m-panel: linear-gradient(180deg, #34373d 0%, #26282e 18%, #1d1f24 60%, #17181c 100%);
+    --m-btn: linear-gradient(180deg, #4a4d56 0%, #34373e 45%, #26282e 55%, #1e2025 100%);
+    --m-btn-on: linear-gradient(180deg, #ffd36b 0%, #ffb000 48%, #d88f00 52%, #b87700 100%);
+    --m-tr: linear-gradient(180deg, #3b3e46 0%, #2a2c33 46%, #1c1e22 50%, #141518 100%);
+    --m-tb: radial-gradient(circle at 35% 28%, #5a5e68 0%, #3a3d45 45%, #23252b 100%);
+    --m-knob: #3a3d45;
+    --m-edge: #0a0a0c; --m-hi: rgba(255,255,255,.28); --m-lo: rgba(0,0,0,.65);
+    --m-led: #ff2a3c; --m-led-2: #ffb000;
+    --m-bevel: inset 0 1px 0 var(--m-hi), inset 0 -2px 3px var(--m-lo), 0 2px 4px rgba(0,0,0,.6);
+    --m-recess: inset 0 3px 6px rgba(0,0,0,.75), inset 0 -1px 0 rgba(255,255,255,.12);
+    --m-bolt: radial-gradient(circle at 35% 35%, #d5d8de 0 1px, #8b8f98 2px, #3a3d44 3.2px, #0b0b0d 4px, transparent 4.6px);
+  }
+  /* Cyberpunk: dark anodised aluminium with neon LED strips */
+  html[data-ss-theme='cyberpunk'] {
+    --m-chassis: radial-gradient(ellipse at 50% -10%, #221a55 0%, #0d0a28 50%, #06051a 100%);
+    --m-panel: linear-gradient(180deg, #221c52 0%, #171340 20%, #100d30 65%, #0c0a26 100%);
+    --m-btn: linear-gradient(180deg, #3a3180 0%, #26205e 45%, #1b1748 55%, #14113a 100%);
+    --m-btn-on: linear-gradient(180deg, #b8fbff 0%, #00f0ff 48%, #00c4d6 52%, #0096a8 100%);
+    --m-tr: linear-gradient(180deg, #2d266e 0%, #1c1750 46%, #120e38 50%, #0c0a28 100%);
+    --m-tb: radial-gradient(circle at 35% 28%, #4a3fa0 0%, #2a2370 45%, #171340 100%);
+    --m-knob: #26205e;
+    --m-edge: #050414; --m-hi: rgba(190,200,255,.3); --m-lo: rgba(0,0,0,.7);
+    --m-led: #00f0ff; --m-led-2: #ff2bd6;
+    --m-bevel: inset 0 1px 0 var(--m-hi), inset 0 -2px 3px var(--m-lo), 0 0 10px rgba(0,240,255,.18), 0 2px 4px rgba(0,0,0,.6);
+    --m-recess: inset 0 3px 8px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,43,214,.25);
+    --m-bolt: radial-gradient(circle at 35% 35%, #e0faff 0 1px, #6fd8ff 2px, #2a2370 3.2px, #050414 4px, transparent 4.6px);
+  }
+  /* Matrix: dark brushed steel rackmount with phosphor display wells */
+  html[data-ss-theme='matrix'] {
+    --m-chassis: radial-gradient(ellipse at 50% 0%, #1c2420 0%, #0c110e 50%, #030504 100%);
+    --m-panel: linear-gradient(180deg, #232b26 0%, #171d19 20%, #0f1311 65%, #0a0d0b 100%);
+    --m-btn: linear-gradient(180deg, #3a443d 0%, #262e29 45%, #1a201c 55%, #121614 100%);
+    --m-btn-on: linear-gradient(180deg, #b6ffcf 0%, #00ff66 48%, #00cc52 52%, #009a3e 100%);
+    --m-tr: linear-gradient(180deg, #2c3530 0%, #1c231f 46%, #111613 50%, #0a0d0b 100%);
+    --m-tb: radial-gradient(circle at 35% 28%, #46524a 0%, #29312c 45%, #161b18 100%);
+    --m-knob: #262e29;
+    --m-edge: #020302; --m-hi: rgba(220,255,230,.26); --m-lo: rgba(0,0,0,.7);
+    --m-led: #00ff66; --m-led-2: #b6ffcf;
+    --m-bevel: inset 0 1px 0 var(--m-hi), inset 0 -2px 3px var(--m-lo), 0 2px 4px rgba(0,0,0,.7);
+    --m-recess: inset 0 3px 8px rgba(0,0,0,.85), inset 0 -1px 0 rgba(0,255,102,.18);
+    --m-bolt: radial-gradient(circle at 35% 35%, #e6ece8 0 1px, #98a39b 2px, #3a443d 3.2px, #020302 4px, transparent 4.6px);
+  }
+  /* Studio Dark: brushed black anodised aluminium faceplate */
+  html[data-ss-theme='studio'] {
+    --m-chassis: radial-gradient(ellipse at 50% 0%, #2a2c32 0%, #1c1d22 55%, #141518 100%);
+    --m-panel: linear-gradient(180deg, #2e3037 0%, #25272d 20%, #1f2126 65%, #1b1c21 100%);
+    --m-btn: linear-gradient(180deg, #43464f 0%, #32353c 45%, #272a30 55%, #202227 100%);
+    --m-btn-on: linear-gradient(180deg, #ffd98f 0%, #f0b44a 48%, #d2972f 52%, #b57f22 100%);
+    --m-tr: linear-gradient(180deg, #33363d 0%, #24262c 46%, #181a1e 50%, #111215 100%);
+    --m-tb: radial-gradient(circle at 35% 28%, #525660 0%, #35383f 45%, #23252a 100%);
+    --m-knob: #33363d;
+    --m-edge: #0b0c0e; --m-hi: rgba(255,255,255,.2); --m-lo: rgba(0,0,0,.6);
+    --m-led: #f0b44a; --m-led-2: #4fd1c5;
+    --m-bevel: inset 0 1px 0 var(--m-hi), inset 0 -2px 2px var(--m-lo), 0 2px 3px rgba(0,0,0,.55);
+    --m-recess: inset 0 2px 5px rgba(0,0,0,.7), inset 0 -1px 0 rgba(255,255,255,.08);
+    --m-bolt: radial-gradient(circle at 35% 35%, #c9ccd3 0 1px, #7d818b 2px, #34373e 3.2px, #0b0c0e 4px, transparent 4.6px);
+  }
+
+  /* chassis */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) body {
+    background-color: var(--paper);
+    background-image: var(--m-brush), repeating-linear-gradient(180deg, rgba(255,255,255,.025) 0 1px, rgba(0,0,0,.04) 1px 2px, transparent 2px 4px), var(--m-chassis);
+    background-size: var(--m-brush-size), auto, 100% 100%;
+    background-repeat: repeat, repeat, no-repeat;
+    background-attachment: scroll, scroll, fixed;
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .ss-top {
+    background-color: var(--paper);
+    background-image: var(--m-brush), repeating-linear-gradient(180deg, rgba(255,255,255,.025) 0 1px, rgba(0,0,0,.04) 1px 2px, transparent 2px 4px), var(--m-chassis);
+    background-size: var(--m-brush-size), auto, 100vw 100vh;
+    background-repeat: repeat, repeat, no-repeat;
+    box-shadow: 0 1px 0 rgba(255,255,255,.06), 0 6px 12px rgba(0,0,0,.35);
+  }
+
+  /* machined rack bar */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .ss-transport {
+    background-color: var(--ss-tr);
+    background-image: var(--m-bolt), var(--m-bolt), var(--m-brush), repeating-linear-gradient(180deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px), var(--m-tr);
+    background-position: 6px 50%, calc(100% - 6px) 50%, 0 0, 0 0, 0 0;
+    background-repeat: no-repeat, no-repeat, repeat, repeat, no-repeat;
+    background-size: 9px 9px, 9px 9px, var(--m-brush-size), auto, 100% 100%;
+    padding-left: 1.1rem; padding-right: 1.1rem;
+    border-color: var(--m-edge);
+    box-shadow: inset 0 1px 0 var(--m-hi), inset 0 -2px 3px var(--m-lo), 0 0 0 1px var(--m-edge), 0 4px 10px rgba(0,0,0,.55), 0 0 18px color-mix(in srgb, var(--m-led) 25%, transparent);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tb {
+    background-color: var(--ss-tb);
+    background-image: var(--m-brush), var(--m-tb);
+    background-size: var(--m-brush-size), 100% 100%;
+    border-color: color-mix(in srgb, var(--ss-tb-line) 80%, #000);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 3px rgba(0,0,0,.6), 0 2px 3px rgba(0,0,0,.6);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tb:active { box-shadow: inset 0 2px 5px rgba(0,0,0,.7); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .bpm {
+    background: rgba(0,0,0,.55); border-style: solid; border-color: color-mix(in srgb, var(--ss-tr-fg) 55%, #000);
+    box-shadow: var(--m-recess), 0 0 8px color-mix(in srgb, var(--ss-tr-fg) 30%, transparent);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--ss-tr-fg) 70%, transparent);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .ss-pos span { text-shadow: 0 0 10px color-mix(in srgb, var(--ss-tr-fg) 75%, transparent); }
+
+  /* main panels: bevelled recessed plates with corner bolts */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .ss-panel,
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tour-card,
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .ss-theme-pick {
+    background-color: var(--ss-panel);
+    background-image:
+      var(--m-bolt), var(--m-bolt), var(--m-bolt), var(--m-bolt),
+      var(--m-brush), repeating-linear-gradient(180deg, rgba(255,255,255,.022) 0 1px, rgba(0,0,0,.035) 1px 2px, transparent 2px 4px), var(--m-panel);
+    background-position: 7px 7px, calc(100% - 7px) 7px, 7px calc(100% - 7px), calc(100% - 7px) calc(100% - 7px), 0 0, 0 0, 0 0;
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, no-repeat;
+    background-size: 9px 9px, 9px 9px, 9px 9px, 9px 9px, var(--m-brush-size), auto, 100% 100%;
+    border-color: var(--m-edge);
+    box-shadow: inset 0 1px 0 var(--m-hi), inset 0 -2px 4px var(--m-lo), inset 1px 0 0 rgba(255,255,255,.06), 0 0 0 1px color-mix(in srgb, var(--ss-line) 70%, transparent), 0 8px 20px rgba(0,0,0,.55);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tour-card { background-color: var(--ss-toast); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .start {
+    background-color: var(--paper);
+    background-image: var(--m-brush), repeating-linear-gradient(180deg, rgba(255,255,255,.025) 0 1px, rgba(0,0,0,.04) 1px 2px, transparent 2px 4px), var(--m-chassis);
+    background-size: var(--m-brush-size), auto, 100% 100%;
+  }
+
+  /* machined buttons, toggles, segments, tabs, chips */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.b, .tog, .theme-opt, .ms, .arr-tl, .who, .chip, .stepper) {
+    background-color: var(--ss-surface);
+    background-image: var(--m-brush), var(--m-btn);
+    background-size: var(--m-brush-size), 100% 100%;
+    border-color: var(--m-edge);
+    box-shadow: var(--m-bevel);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .chip { border-top: 7px solid var(--c); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .arr-tl { border-left: 7px solid var(--c); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .who { border-left: 8px solid var(--c); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.seg, .ss-tabs, .stepper) {
+    background-color: var(--ss-surface);
+    background-image: var(--m-brush), var(--m-btn);
+    background-size: var(--m-brush-size), 100% 100%;
+    border-color: var(--m-edge);
+    box-shadow: var(--m-bevel);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.seg-b, .tab) {
+    background-color: transparent;
+    background-image: linear-gradient(180deg, rgba(255,255,255,.07), rgba(0,0,0,.12));
+    border-left-color: rgba(0,0,0,.55);
+    box-shadow: inset 1px 0 0 rgba(255,255,255,.08);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .seg-l { background: rgba(0,0,0,.35); box-shadow: inset 0 1px 3px rgba(0,0,0,.5); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .seg-l.plain { background: none; box-shadow: none; }
+  /* backlit LED states */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.tog[aria-pressed='true'], .b[aria-pressed='true'], .seg-b[aria-pressed='true'], .ms--s[aria-pressed='true'], .bar-chip:not(.is-off)) {
+    background-color: var(--sun);
+    background-image: linear-gradient(180deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.08) 42%, rgba(0,0,0,.12) 55%, rgba(0,0,0,.28) 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 3px rgba(0,0,0,.35), 0 0 12px color-mix(in srgb, var(--sun) 55%, transparent);
+    text-shadow: 0 1px 0 rgba(255,255,255,.25);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tab[aria-selected='true'] {
+    background-color: var(--ss-tab-on);
+    background-image: linear-gradient(180deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,.05) 45%, rgba(0,0,0,.2) 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -3px 0 rgba(0,0,0,.25), 0 0 14px color-mix(in srgb, var(--ss-tab-on) 60%, transparent);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .chip[aria-pressed='true'] {
+    background-color: var(--ss-chip-on);
+    background-image: linear-gradient(180deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,.06) 45%, rgba(0,0,0,.22) 100%);
+    box-shadow: 0 0 0 2px var(--c), inset 0 1px 0 rgba(255,255,255,.6), 0 0 14px color-mix(in srgb, var(--ss-chip-on) 60%, transparent);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .theme-opt[aria-pressed='true'] { box-shadow: var(--m-bevel), 0 0 0 3px var(--sun), 0 0 12px color-mix(in srgb, var(--sun) 50%, transparent); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.b--warn, .b--rec) { background-color: var(--ss-warn); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .b--rec.is-on { background-color: #e63946; background-image: linear-gradient(180deg, rgba(255,255,255,.4), rgba(0,0,0,.2)); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tb-play.is-on { background-color: #7bd389; background-image: radial-gradient(circle at 35% 28%, #c9f5d2 0%, #7bd389 45%, #4fae62 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 14px rgba(123,211,137,.7); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tb-rec.is-on { background-image: radial-gradient(circle at 35% 28%, #ff9aa2 0%, #e63946 50%, #a81f2b 100%); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .tour-card .b--ghost { background: transparent; box-shadow: none; }
+
+  /* backlit hardware pads, section blocks, arranger cells, genre cards, chord pads */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.pad, .arr-block, .genre, .arr-cell[aria-pressed='true'], .te-dot) {
+    background-image:
+      linear-gradient(180deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,.12) 30%, rgba(255,255,255,0) 50%, rgba(0,0,0,.12) 75%, rgba(0,0,0,.28) 100%),
+      linear-gradient(90deg, rgba(0,0,0,.12), transparent 12%, transparent 88%, rgba(0,0,0,.14));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.75), inset 0 -3px 4px rgba(0,0,0,.28), inset 2px 0 2px rgba(255,255,255,.15), 0 3px 0 rgba(0,0,0,.6), 0 0 12px color-mix(in srgb, var(--c) 35%, transparent);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.pad, .arr-block, .genre, .arr-cell, .te-dot) { border-color: var(--m-edge); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .pad.is-down { box-shadow: inset 0 3px 6px rgba(0,0,0,.45), 0 0 16px color-mix(in srgb, var(--c) 70%, transparent); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.arr-cell:not([aria-pressed='true']), .step, .bar-chip.is-off) {
+    background-color: var(--ss-surface-2);
+    background-image: var(--m-brush), linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.4));
+    background-size: var(--m-brush-size), 100% 100%;
+    border-color: var(--m-edge);
+    box-shadow: var(--m-recess);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .step--beat { background-color: var(--ss-surface-3); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .step[aria-pressed='true'] {
+    background-color: var(--ss-step-on);
+    background-image: linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.05) 45%, rgba(0,0,0,.25));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 8px color-mix(in srgb, var(--ss-step-on) 65%, transparent);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .chord {
+    background-color: var(--ss-chord);
+    background-image: var(--m-brush), linear-gradient(180deg, rgba(255,255,255,.12), rgba(0,0,0,.2)), var(--m-btn);
+    background-size: var(--m-brush-size), 100% 100%, 100% 100%;
+    border-color: var(--m-edge); box-shadow: var(--m-bevel);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .chord.is-down { background-color: var(--accent-2); box-shadow: inset 0 2px 5px rgba(0,0,0,.4), 0 0 12px color-mix(in srgb, var(--accent-2) 60%, transparent); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) :is(.notice, .tip) {
+    background-color: var(--ss-sel); background-image: linear-gradient(180deg, rgba(255,255,255,.06), rgba(0,0,0,.2)); box-shadow: var(--m-recess);
+  }
+
+  /* keyboard: brushed metal frame, keys with a soft gloss */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .keyboard {
+    border-color: var(--m-edge);
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.8), 0 1px 0 var(--m-hi), 0 4px 10px rgba(0,0,0,.5);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .key:not(.key--b) {
+    background-image: linear-gradient(180deg, rgba(0,0,0,.18) 0%, rgba(255,255,255,.0) 12%, rgba(255,255,255,.35) 80%, rgba(0,0,0,.12) 100%);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .key.key--b {
+    background-image: var(--m-brush), linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.03) 30%, rgba(0,0,0,.3) 85%, rgba(255,255,255,.12) 100%);
+    background-size: var(--m-brush-size), 100% 100%;
+    box-shadow: 0 3px 4px rgba(0,0,0,.6);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .key.is-down { background-image: linear-gradient(180deg, rgba(0,0,0,.15), rgba(255,255,255,.25)); box-shadow: inset 0 0 12px rgba(255,255,255,.35), 0 0 10px color-mix(in srgb, var(--sun) 60%, transparent); }
+
+  /* mixer strips and machined knobs / faders */
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .strip {
+    background-color: var(--ss-strip);
+    background-image: var(--m-brush), repeating-linear-gradient(180deg, rgba(255,255,255,.022) 0 1px, rgba(0,0,0,.035) 1px 2px, transparent 2px 4px), var(--m-panel);
+    background-size: var(--m-brush-size), auto, 100% 100%;
+    border-color: var(--m-edge);
+    box-shadow: inset 0 1px 0 var(--m-hi), inset 0 -2px 3px var(--m-lo), 0 3px 8px rgba(0,0,0,.5);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .strip.is-cur { box-shadow: inset 0 1px 0 var(--m-hi), inset 0 -2px 3px var(--m-lo), 0 0 0 2px var(--m-led-2), 0 0 14px color-mix(in srgb, var(--m-led-2) 45%, transparent); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .k-face {
+    border-color: var(--m-edge);
+    box-shadow: 0 3px 6px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.08);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .k-face::after {
+    background-color: var(--m-knob);
+    background-image:
+      radial-gradient(circle at 35% 28%, rgba(255,255,255,.38) 0%, rgba(255,255,255,.05) 35%, rgba(0,0,0,.25) 75%, rgba(0,0,0,.5) 100%),
+      repeating-conic-gradient(from 0deg, rgba(255,255,255,.10) 0deg 2deg, rgba(0,0,0,.12) 2deg 4deg, rgba(255,255,255,.04) 4deg 6deg);
+    border-color: rgba(0,0,0,.7);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -2px 3px rgba(0,0,0,.5), 0 1px 2px rgba(0,0,0,.6);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .k-face .k-fill { background: #f4f6f8; box-shadow: 0 0 4px rgba(255,255,255,.6); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .k-fader {
+    border-color: var(--m-edge);
+    background-color: #07080a;
+    background-image: linear-gradient(90deg, rgba(0,0,0,.8), rgba(255,255,255,.08) 45%, rgba(255,255,255,.12) 50%, rgba(0,0,0,.7)), repeating-linear-gradient(180deg, rgba(255,255,255,.12) 0 1px, transparent 1px 10px);
+    box-shadow: var(--m-recess);
+  }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .k-fader .k-fill {
+    background-image: linear-gradient(90deg, rgba(0,0,0,.35), rgba(255,255,255,.35) 40%, rgba(255,255,255,.1) 55%, rgba(0,0,0,.4)), linear-gradient(180deg, color-mix(in srgb, var(--c, var(--accent)) 85%, #fff), var(--c, var(--accent)));
+    border-top: 6px solid #d8dbe0;
+    box-shadow: 0 -1px 0 #6b6f78, 0 -6px 0 rgba(0,0,0,.0);
+  }
+
+  /* Matrix: displays are recessed CRT wells with scanlines */
+  html[data-ss-theme='matrix'] :is(.tl-wrap, .wave) {
+    box-shadow: inset 0 0 18px rgba(0,0,0,.9), inset 0 0 30px rgba(0,255,102,.08), 0 1px 0 var(--m-hi);
+    border-color: #1d2620;
+  }
+  html[data-ss-theme='matrix'] .tl-wrap { background: repeating-linear-gradient(180deg, rgba(0,255,102,.05) 0 1px, transparent 1px 3px); }
+  html[data-ss-theme='terminator'] :is(.tl-wrap, .wave) { box-shadow: inset 0 0 16px rgba(0,0,0,.8), 0 1px 0 var(--m-hi); }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='studio']) :is(.tl-wrap, .wave) { box-shadow: inset 0 0 14px rgba(0,0,0,.7), 0 1px 0 var(--m-hi); }
+
+  /* ---------- sound visualiser ---------- */
+  .ss-viz { display: block; width: 100%; height: 46px; margin-top: .4rem; border: 2px solid var(--ss-line); border-radius: 12px; background: #15161d; cursor: pointer; touch-action: manipulation; }
+  @media (min-width: 900px) { .ss-viz { height: 56px; } }
+  html:is([data-ss-theme='cyberpunk'], [data-ss-theme='matrix'], [data-ss-theme='terminator'], [data-ss-theme='studio']) .ss-viz {
+    border-color: var(--m-edge); box-shadow: inset 0 3px 8px rgba(0,0,0,.85), inset 0 -1px 0 var(--m-hi), 0 1px 0 rgba(255,255,255,.05);
+  }
+  .step.is-loop { box-shadow: inset 0 0 0 3px var(--accent-2); }
+  .b--loop[aria-pressed='true'] { background: var(--accent); color: #fff !important; }
 </style>

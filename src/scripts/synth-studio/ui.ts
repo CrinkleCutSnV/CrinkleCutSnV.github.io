@@ -160,12 +160,14 @@ export function initSynthStudio(root: HTMLElement) {
   const nowBeat = () => (playing() && actx ? transport!.beatAt(actx.currentTime - ioLatency(actx)) : playhead);
   function play(countIn = false) {
     audio();
+    if (audition) stopAudition();
     if (playing()) return;
     transport!.start(playhead, countIn ? 1 : 0);
-    renderTransport(); tickUI();
+    renderTransport(); tickUI(); vizStart();
   }
   function stop() { if (!transport) return; if (rec) finishRec(); transport.stop(); renderTransport(); drawTimeline(); }
   function toggleRec() {
+    if (audition) stopAudition();
     if (rec) { stop(); return; }
     const t = tr();
     if (t.kind === 'sampler' && !t.sampleId) { toast('This sampler track has no sample yet: load one or use the mic in the Sampler tab'); setPanel('sampler'); return; }
@@ -198,6 +200,7 @@ export function initSynthStudio(root: HTMLElement) {
   function noteOn(id: string, n: number, v = 0.8) {
     const e = audio(), ti = cur, t = tr(ti);
     if (t.kind === 'drums') return;
+    vizWake();
     noteOff(id);
     const voice = e.playNote(ti, n, actx!.currentTime, null, v);
     held.set(id, { voice, n, ti, t: rec?.ti === ti ? liveBeat() : null, v });
@@ -222,12 +225,156 @@ export function initSynthStudio(root: HTMLElement) {
     const e = audio(), ti = cur;
     if (tr(ti).kind !== 'drums') return;
     e.playDrum(ti, voice, actx!.currentTime, v);
+    vizWake();
     const b = rec?.ti === ti ? liveBeat() : null;
     if (b !== null && transport) {
       const { a, b: e2 } = transport.bounds();
       const q = quantiseHit({ t: b, voice, v }, grid(), a, e2);
       tr(ti).hits = dedupeHits([...tr(ti).hits, q]); save(); drawTimeline();
     }
+  }
+
+  // ---------- drum pattern loop / audition ----------
+  let audition: null | { ti: number; start: number; next: number; timer: number; raf: number } = null;
+  const auditioning = () => !!audition;
+  function startAudition() {
+    const e = audio();
+    if (playing()) { if (rec) finishRec(); transport!.stop(); renderTransport(); }
+    stopAudition(true);
+    if (tr().kind !== 'drums') return;
+    audition = { ti: cur, start: actx!.currentTime + 0.06, next: 0, timer: 0, raf: 0 };
+    const tick = () => {
+      if (!audition) return;
+      const t = song.tracks[audition.ti]; if (!t || t.kind !== 'drums') { stopAudition(); return; }
+      const bs = beatSec(song), barLen = bpb() * bs, spb = stepsPerBar(song), p = t.patterns[patSel];
+      while (audition.start + audition.next * barLen < actx!.currentTime + 0.15) {
+        const t0 = audition.start + audition.next * barLen;
+        for (const v of DRUM_VOICES) for (let i = 0; i < spb; i++) { const vel = p[v]?.[i] || 0; if (vel > 0) e.playDrum(audition.ti, v, t0 + i * 0.25 * bs, vel); }
+        audition.next++;
+      }
+    };
+    tick();
+    audition.timer = setInterval(tick, 25) as unknown as number;
+    const frame = () => {
+      if (!audition) return;
+      const bs = beatSec(song), lin = (actx!.currentTime - ioLatency(actx!) - audition.start) / bs;
+      const spb = stepsPerBar(song);
+      const step = lin >= 0 ? Math.floor(((lin % bpb()) + bpb()) % bpb() / bpb() * spb) : -1;
+      root.querySelectorAll('.step.is-loop').forEach((x) => { if (Number((x as HTMLElement).dataset.step!.split(':')[1]) !== step) x.classList.remove('is-loop'); });
+      if (step >= 0 && panel === 'drums') root.querySelectorAll('[data-step$=":' + step + '"]').forEach((x) => x.classList.add('is-loop'));
+      audition.raf = requestAnimationFrame(frame);
+    };
+    audition.raf = requestAnimationFrame(frame);
+    vizStart(); renderDrums(); renderTransport();
+  }
+  function stopAudition(quiet = false) {
+    if (!audition) return;
+    clearInterval(audition.timer); cancelAnimationFrame(audition.raf); audition = null;
+    eng?.stopAll();
+    root.querySelectorAll('.step.is-loop').forEach((x) => x.classList.remove('is-loop'));
+    if (!quiet) { renderDrums(); renderTransport(); }
+  }
+  function toggleAudition() { if (audition) stopAudition(); else startAudition(); }
+
+  // ---------- sound visualiser ----------
+  type VizMode = 'bars' | 'wave' | 'mirror';
+  const VIZ_MODES: VizMode[] = ['bars', 'wave', 'mirror'], VIZ_LABEL: Record<VizMode, string> = { bars: 'Bars', wave: 'Wave', mirror: 'Mirror' };
+  const LS_VIZ = 'crinklecut.synth.viz';
+  let vizMode: VizMode = (() => { try { const m = localStorage.getItem(LS_VIZ) as VizMode; return VIZ_MODES.includes(m) ? m : 'bars'; } catch { return 'bars'; } })();
+  let vizRaf = 0, vizLiveUntil = 0, vizPeaks: number[] = [], vizLast = 0;
+  const VIZ_STYLE: Record<ThemeId, { bg: string; grid: string; lo: string; hi: string; peak: string; wave: string; glow: number; label: string }> = {
+    paper: { bg: '#15161d', grid: 'rgba(255,250,240,.10)', lo: '#48cae4', hi: '#ff7a59', peak: '#f2c94c', wave: '#fffaf0', glow: 0, label: 'rgba(255,250,240,.7)' },
+    cyberpunk: { bg: '#07051a', grid: 'rgba(0,240,255,.10)', lo: '#00f0ff', hi: '#ff2bd6', peak: '#ffffff', wave: '#00f0ff', glow: 10, label: 'rgba(255,120,230,.85)' },
+    matrix: { bg: '#000a03', grid: 'rgba(0,255,102,.10)', lo: '#007a33', hi: '#00ff66', peak: '#d6ffe4', wave: '#00ff66', glow: 8, label: 'rgba(0,255,102,.8)' },
+    terminator: { bg: '#0a0a0c', grid: 'rgba(255,42,60,.12)', lo: '#ff2a3c', hi: '#ffb000', peak: '#ffe3b0', wave: '#ff4d5c', glow: 8, label: 'rgba(255,176,0,.85)' },
+    studio: { bg: '#0e0f12', grid: 'rgba(236,230,218,.08)', lo: '#2bb3a3', hi: '#f0b44a', peak: '#fff3d6', wave: '#f0b44a', glow: 4, label: 'rgba(236,230,218,.65)' },
+  };
+  const vizCanvas = () => $<HTMLCanvasElement>('[data-viz]');
+  function vizActive() { return playing() || auditioning() || performance.now() < vizLiveUntil; }
+  function vizWake() { vizLiveUntil = performance.now() + 2000; vizStart(); }
+  function vizStart() { if (!vizRaf && !document.hidden) vizRaf = requestAnimationFrame(vizFrame); }
+  function vizFrame(now: number) {
+    vizRaf = 0;
+    drawViz(now, vizActive());
+    if (vizActive()) vizRaf = requestAnimationFrame(vizFrame);
+    else drawViz(now, false); // settle on the idle display
+  }
+  function drawViz(now: number, active: boolean) {
+    const cv = vizCanvas(); if (!cv) return;
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const S = VIZ_STYLE[theme.id];
+    g.fillStyle = S.bg; g.fillRect(0, 0, W, H);
+    g.strokeStyle = S.grid; g.lineWidth = 1; g.beginPath();
+    for (let x = 0.5; x < W; x += 16) { g.moveTo(x, 0); g.lineTo(x, H); }
+    for (let y = 0.5; y < H; y += 12) { g.moveTo(0, y); g.lineTo(W, y); }
+    g.stroke();
+    const dt = Math.min(0.1, (now - vizLast) / 1000 || 0.016); vizLast = now;
+    const pad = 5, top = 4, bottom = H - 4, innerH = bottom - top;
+    const an = eng?.analyser ?? null;
+    const grad = g.createLinearGradient(0, bottom, 0, top); grad.addColorStop(0, S.lo); grad.addColorStop(1, S.hi);
+    g.shadowColor = S.hi; g.shadowBlur = active ? S.glow : 0;
+    if (vizMode === 'wave') {
+      const n = an?.fftSize ?? 512, data = new Uint8Array(n);
+      if (active && an) eng!.getWaveformData(data); else data.fill(128);
+      g.strokeStyle = S.wave; g.lineWidth = 2; g.beginPath();
+      for (let i = 0; i < n; i++) { const x = pad + (i / (n - 1)) * (W - pad * 2), y = top + (data[i] / 255) * innerH; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+      g.stroke();
+    } else {
+      const bins = an?.frequencyBinCount ?? 256, freq = new Uint8Array(bins);
+      if (active && an) eng!.getFrequencyData(freq);
+      const gap = 2, bars = Math.max(12, Math.min(48, Math.floor((W - pad * 2) / 7))), bw = (W - pad * 2 - gap * (bars - 1)) / bars;
+      const mirror = vizMode === 'mirror';
+      const half = mirror ? innerH / 2 : innerH, mid = top + innerH / 2;
+      const seg = 4;
+      if (vizPeaks.length !== bars) vizPeaks = new Array(bars).fill(0);
+      const usable = Math.floor(bins * 0.72);
+      for (let i = 0; i < bars; i++) {
+        const a = Math.floor(Math.pow(i / bars, 1.6) * usable), b = Math.max(a + 1, Math.floor(Math.pow((i + 1) / bars, 1.6) * usable));
+        let m = 0; for (let k = a; k < b; k++) m = Math.max(m, freq[k]);
+        const v = active ? Math.min(1, Math.pow(m / 255, 1.2) * 1.05) : 0;
+        vizPeaks[i] = Math.max(v, vizPeaks[i] - dt * 0.55);
+        const x = pad + i * (bw + gap);
+        if (!active) {
+          g.fillStyle = S.grid; g.fillRect(x, mirror ? mid - 1.5 : bottom - 3, bw, 3);
+          continue;
+        }
+        const lit = Math.round(v * half / seg) * seg;
+        g.fillStyle = grad;
+        for (let y = 0; y < lit; y += seg) {
+          if (mirror) { g.fillRect(x, mid - y - seg + 1, bw, seg - 1); g.fillRect(x, mid + y, bw, seg - 1); }
+          else g.fillRect(x, bottom - y - seg + 1, bw, seg - 1);
+        }
+        // dim unlit segments for the LED look
+        g.fillStyle = S.grid;
+        for (let y = lit; y < half - seg + 1; y += seg) {
+          if (mirror) { g.fillRect(x, mid - y - seg + 1, bw, seg - 1); g.fillRect(x, mid + y, bw, seg - 1); }
+          else g.fillRect(x, bottom - y - seg + 1, bw, seg - 1);
+        }
+        const pk = Math.max(0, vizPeaks[i] * half - 2);
+        if (vizPeaks[i] > 0.02) {
+          g.fillStyle = S.peak;
+          if (mirror) { g.fillRect(x, mid - pk - 2, bw, 2); g.fillRect(x, mid + pk, bw, 2); }
+          else g.fillRect(x, bottom - pk - 2, bw, 2);
+        }
+      }
+    }
+    g.shadowBlur = 0;
+    // mode label
+    g.font = '800 9px ui-rounded, system-ui, sans-serif';
+    const label = VIZ_LABEL[vizMode] + (active ? '' : ' · idle');
+    const lw = g.measureText(label).width + 10;
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(W - lw - 5, 4, lw, 13, 6); g.fill();
+    g.fillStyle = S.label; g.textBaseline = 'middle'; g.fillText(label, W - lw, 10.5);
+  }
+  function cycleViz() {
+    vizMode = VIZ_MODES[(VIZ_MODES.indexOf(vizMode) + 1) % VIZ_MODES.length];
+    try { localStorage.setItem(LS_VIZ, vizMode); } catch { /* */ }
+    vizPeaks = [];
+    drawViz(performance.now(), vizActive());
+    toast('Visualiser: ' + VIZ_LABEL[vizMode]);
   }
 
   // ---------- themes & new song ----------
@@ -308,7 +455,7 @@ export function initSynthStudio(root: HTMLElement) {
     $('[data-chips]').replaceChildren(...song.tracks.map((t, i) => btn('', () => selectTrack(i), 'chip', { 'aria-pressed': String(i === cur), style: '--c:' + t.colour, 'aria-label': 'Track ' + (i + 1) + ': ' + t.name, 'data-chip': String(i) })));
     root.querySelectorAll<HTMLElement>('[data-chip]').forEach((c, i) => { const t = song.tracks[i]; c.append(h('b', {}, String(i + 1)), h('span', {}, KIND_ICON[t.kind]), h('small', {}, t.name)); c.classList.toggle('is-muted', t.mute); });
   }
-  function selectTrack(i: number) { cur = i; sel = null; selClip = null; renderChips(); renderPanel(); }
+  function selectTrack(i: number) { if (audition && audition.ti !== i) stopAudition(true); cur = i; sel = null; selClip = null; renderChips(); renderPanel(); }
   function setPanel(p: Panel) {
     panel = p;
     root.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === p)));
@@ -732,12 +879,13 @@ export function initSynthStudio(root: HTMLElement) {
       pads.replaceChildren(); tools.replaceChildren(); steps.replaceChildren(); chain.replaceChildren(); $('[data-drum-presets]').replaceChildren(); return;
     }
     head.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'who', style: '--c:' + t.colour }, '🥁 ' + (cur + 1) + ' · ' + t.name), rec ? h('span', { class: 'rec-tag' }, '● Recording pads') : btn('● Record pads', () => toggleRec(), 'b b--rec')));
-    pads.replaceChildren(...DRUM_VOICES.map((v, i) => h('div', { class: 'pad', 'data-pad': v, style: '--c:' + COLOURS[i] }, h('b', {}, DRUM_LABEL[v]), v === 'sample' ? h('small', {}, t.padSample ? song.samples[t.padSample]?.name ?? 'missing' : 'none yet') : null)));
+    pads.replaceChildren(...DRUM_VOICES.map((v, i) => h('div', { class: 'pad', 'data-pad': v, style: '--c:' + COLOURS[i % COLOURS.length] }, h('b', {}, DRUM_LABEL[v]), v === 'sample' ? h('small', {}, t.padSample ? song.samples[t.padSample]?.name ?? 'missing' : 'none yet') : null)));
     const narrow = (steps.clientWidth || root.clientWidth) < 620, spb = stepsPerBar(song), pages = narrow ? Math.ceil(spb / 8) : 1;
     stepPage = Math.min(stepPage, pages - 1);
     tools.replaceChildren(
       h('div', { class: 'seg' }, h('span', { class: 'seg-l' }, 'Pattern'), ...PATTERN_NAMES.map((n, i) => btn(n, () => { patSel = i; renderDrums(); }, 'seg-b', { 'aria-pressed': String(patSel === i), 'data-pat': String(i) }))),
       pages > 1 ? h('div', { class: 'seg' }, h('span', { class: 'seg-l' }, 'Steps'), ...Array.from({ length: pages }, (_, i) => btn(i * 8 + 1 + '–' + Math.min(spb, i * 8 + 8), () => { stepPage = i; renderDrums(); }, 'seg-b', { 'aria-pressed': String(stepPage === i) }))) : '',
+      btn(audition ? '■ Stop loop' : '🔁 Loop pattern ' + PATTERN_NAMES[patSel], () => toggleAudition(), 'b b--loop', { 'aria-pressed': String(!!audition), 'data-pat-loop': '' }),
       btn('Copy ' + PATTERN_NAMES[patSel] + ' → ' + PATTERN_NAMES[(patSel + 1) % 4], () => { pushUndo(cur); t.patterns[(patSel + 1) % 4] = JSON.parse(JSON.stringify(t.patterns[patSel])); patSel = (patSel + 1) % 4; changed(); }),
       btn('Clear ' + PATTERN_NAMES[patSel], () => { pushUndo(cur); t.patterns[patSel] = makeTrack(0, 'drums').patterns[0]; changed(); }, 'b b--warn'));
     const si = clamp(sectionAt(song, Math.floor(playhead / bpb())), 0, Math.max(0, song.sections.length - 1)), sec = song.sections[selSec] ?? song.sections[si];
@@ -761,7 +909,7 @@ export function initSynthStudio(root: HTMLElement) {
       return h('button', { type: 'button', class: 'step' + (i % 4 === 0 ? ' step--beat' : ''), 'aria-pressed': String(p[v][i] > 0), 'aria-label': DRUM_LABEL[v] + ' step ' + (i + 1), 'data-step': v + ':' + i, onclick: () => {
         pushUndo(cur); p[v][i] = p[v][i] > 0 ? 0 : 1;
         if (!t.chain.some((x) => x >= 0)) t.chain = new Array(song.bars).fill(patSel);
-        if (p[v][i]) audio().playDrum(cur, v, actx!.currentTime, 0.8);
+        if (p[v][i]) { audio().playDrum(cur, v, actx!.currentTime, 0.8); vizWake(); }
         changed({ quiet: true }); (steps.querySelector('[data-step="' + v + ':' + i + '"]') as HTMLElement).setAttribute('aria-pressed', String(p[v][i] > 0));
       } });
     })]));
@@ -1072,6 +1220,10 @@ export function initSynthStudio(root: HTMLElement) {
   // ---------- go ----------
   applyTheme(theme.id, false);
   bindTop(); bindTimeline(); bindKeyboard(); bindPads(); bindChords();
+  vizCanvas().addEventListener('click', cycleViz);
+  vizCanvas().addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cycleViz(); } });
+  window.addEventListener('resize', () => drawViz(performance.now(), vizActive()));
+  drawViz(performance.now(), false);
   renderTop(); renderChips(); setPanel('tracks');
   void loadSamples();
   if (firstVisit) showStart(false);
@@ -1089,5 +1241,7 @@ export function initSynthStudio(root: HTMLElement) {
     start: () => showStart(true),
     theme: () => theme.id,
     setTheme: (t: ThemeId) => applyTheme(t),
+    viz: () => ({ mode: vizMode, running: !!vizRaf, active: vizActive() }),
+    audition: () => audition ? { ti: audition.ti, pattern: patSel } : null,
   };
 }

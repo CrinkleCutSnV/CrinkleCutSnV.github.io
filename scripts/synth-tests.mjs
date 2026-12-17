@@ -331,6 +331,115 @@ async function download(page, sel) {
   await ctx.close();
 }
 
+// ---------------- visualiser, drum pattern loop, splash cymbal ----------------
+{
+  const label = 'extras';
+  const { ctx, page, errors, st, song, noOverflow } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.locator('[data-genre="house"]').click();
+  await page.evaluate(() => window.__synthStudio.tour(99));
+  const vizInfo = () => page.evaluate(() => window.__synthStudio.viz());
+  const vizPixels = () => page.evaluate(() => {
+    const cv = document.querySelector('[data-viz]'), g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height).data;
+    let lit = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 200) lit++;
+    return lit;
+  });
+  check(await page.locator('[data-viz]').isVisible(), label + ': the visualiser strip is under the transport');
+  const vh = (await page.locator('[data-viz]').boundingBox()).height;
+  check(vh >= 40 && vh <= 56, label + ': visualiser is slim on a phone (' + vh + 'px)');
+  const idle = await vizPixels();
+  check(!(await vizInfo()).running, label + ': visualiser animation is stopped while idle');
+  // splash
+  await page.evaluate(() => window.__synthStudio.select(1));
+  await tab(page, 'drums');
+  check(await page.locator('[data-pad="splash"]').isVisible(), label + ': the Drums tab has a Splash pad');
+  check(await page.locator('.st-l', { hasText: 'Splash' }).count() === 1, label + ': the step sequencer has a Splash row');
+  check(await page.locator('[data-pat-loop]').isVisible(), label + ': the Drums tab has a Loop pattern button');
+  await page.locator('[data-pat-loop]').click();
+  await page.evaluate(() => { const b = document.querySelector('[data-pat-loop]').getBoundingClientRect(); window.scrollTo(0, b.top + scrollY - 170); });
+  await page.waitForTimeout(500);
+  await shot(page, 'drums-splash-loop-phone');
+  await page.locator('[data-pat-loop]').click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // old saved song without splash
+  const old = await song();
+  for (const t of old.tracks) for (const p of t.patterns ?? []) delete p.splash;
+  await page.evaluate((s) => window.__synthStudio.setSong(s), old);
+  const loaded = await song();
+  check(loaded.tracks.filter((t) => t.kind === 'drums').every((t) => t.patterns.every((p) => Array.isArray(p.splash) && p.splash.length >= 16 && p.splash.every((x) => x === 0))), label + ': an old song without splash loads with empty splash rows');
+  await page.evaluate(() => window.__synthStudio.genre('house'));
+  await page.evaluate(() => window.__synthStudio.select(1));
+  await tab(page, 'drums');
+  // add splash hits to pattern A
+  const s2 = await song();
+  const di = s2.tracks.findIndex((t) => t.kind === 'drums');
+  s2.tracks[di].patterns[0].splash = s2.tracks[di].patterns[0].splash.map((_, i) => (i % 4 === 2 ? 1 : 0));
+  await page.evaluate((s) => window.__synthStudio.setSong(s), s2);
+  await page.evaluate((i) => window.__synthStudio.select(i), di);
+  await tab(page, 'drums');
+  await page.locator('[data-pat-loop]').click();
+  await page.waitForTimeout(300);
+  const au = await page.evaluate(() => window.__synthStudio.audition());
+  check(au && au.ti === di && au.pattern === 0, label + ': Loop pattern starts looping the selected pattern');
+  check(!(await st()).playing, label + ': …without starting the song timeline');
+  check((await page.locator('[data-pat-loop]').getAttribute('aria-pressed')) === 'true', label + ': the loop button shows it is on');
+  await page.waitForTimeout(500);
+  check((await page.locator('.step.is-loop').count()) > 0, label + ': the playing step column is highlighted while looping');
+  // splash-only pattern: the loop should make sound (visualiser lights up)
+  {
+    const only = await song();
+    for (const p of only.tracks[di].patterns) for (const k of Object.keys(p)) p[k] = p[k].map(() => 0);
+    only.tracks[di].patterns[0].splash = only.tracks[di].patterns[0].splash.map((_, i) => (i % 2 ? 1 : 0));
+    only.tracks.forEach((t, i) => { if (i !== di) t.mute = true; });
+    await page.locator('[data-pat-loop]').click();
+    await page.evaluate((s) => window.__synthStudio.setSong(s), only);
+    await page.evaluate((i) => { window.__synthStudio.select(i); window.__synthStudio.panel('drums'); }, di);
+    await page.waitForTimeout(2400);
+    const quiet = await vizPixels();
+    await page.locator('[data-pat-loop]').click();
+    await page.waitForTimeout(1200);
+    const loud = await vizPixels();
+    check(loud > quiet * 1.5, label + ': a splash-only pattern makes sound when looped, so the splash renders (' + quiet + ' → ' + loud + ')');
+    await page.locator('[data-pat-loop]').click();
+    await page.evaluate((i) => window.__synthStudio.select(i), di);
+    await tab(page, 'drums');
+  }
+  // MIDI export includes splash as GM note 55
+  await tab(page, 'song');
+  const mid = await download(page, '[data-export="midi"]');
+  let found55 = false;
+  for (let i = 0; i < mid.bytes.length - 2; i++) if ((mid.bytes[i] & 0xf0) === 0x90 && (mid.bytes[i] & 0x0f) === 9 && mid.bytes[i + 1] === 55 && mid.bytes[i + 2] > 0) { found55 = true; break; }
+  check(found55, label + ': MIDI export writes the splash on GM note 55');
+  // stems: drum stem is not silent (splash rendered)
+  await tab(page, 'drums');
+  // visualiser while playing
+  check((await page.evaluate(() => window.__synthStudio.audition())) === null, label + ': Loop pattern toggles off again');
+  await page.locator('[data-pat-loop]').click();
+  await page.locator('[data-play]').click();
+  await page.waitForTimeout(200);
+  check((await st()).playing && (await page.evaluate(() => window.__synthStudio.audition())) === null, label + ': pressing play stops the pattern loop and plays the song');
+  await page.waitForTimeout(900);
+  const playingLit = await vizPixels();
+  check((await vizInfo()).running, label + ': visualiser animates while the song plays');
+  check(playingLit > idle * 1.3, label + ': visualiser lights up while playing (' + idle + ' → ' + playingLit + ' bright pixels)');
+  await page.evaluate(() => window.__synthStudio.setTheme('terminator'));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: OUT + '/' + PRE + '-theme-terminator-phone.png' });
+  const modes = [(await vizInfo()).mode];
+  await page.locator('[data-viz]').click(); modes.push((await vizInfo()).mode);
+  await page.locator('[data-viz]').click(); modes.push((await vizInfo()).mode);
+  await page.locator('[data-viz]').click(); modes.push((await vizInfo()).mode);
+  check(modes.join() === 'bars,wave,mirror,bars', label + ': tapping the visualiser cycles Bars → Wave → Mirror → Bars (' + modes.join() + ')');
+  await page.locator('[data-play]').click();
+  await page.waitForTimeout(2600);
+  check(!(await vizInfo()).running, label + ': visualiser animation stops again after stopping');
+  for (const t of ['paper', 'cyberpunk', 'matrix', 'terminator', 'studio']) {
+    await page.evaluate((t) => window.__synthStudio.setTheme(t), t);
+    await noOverflow(t, label);
+  }
+  check(errors.length === 0, label + ': no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+  await ctx.close();
+}
+
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const page = await ctx.newPage(); await page.goto(BASE + '/');

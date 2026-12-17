@@ -13,6 +13,7 @@ export class Engine {
   ctx: BaseAudioContext; song: Song; samples: Map<string, SampleData>;
   master: GainNode; bus: GainNode; strips: Strip[] = []; noise: AudioBuffer;
   delay: DelayNode; delayFb: GainNode; reverb: ConvolverNode;
+  analyser: AnalyserNode | null = null;
   only: number | null;
   private bufs = new Map<string, AudioBuffer>();
   private live = new Set<{ src: AudioScheduledSourceNode; end: number }>();
@@ -26,6 +27,11 @@ export class Engine {
     // a brick-wall-ish limiter so beginners' mixes don't clip
     comp.threshold.value = -3; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.001; comp.release.value = 0.12;
     this.master.connect(comp).connect(ctx.destination);
+    // visualiser tap: listens after the limiter, never changes the sound or exports
+    if ('createAnalyser' in ctx && !(typeof OfflineAudioContext !== 'undefined' && ctx instanceof OfflineAudioContext)) {
+      this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 512; this.analyser.smoothingTimeConstant = 0.8;
+      comp.connect(this.analyser);
+    }
     this.bus = ctx.createGain(); this.bus.connect(this.master);
     // delay (dotted eighth) and a generated plate-ish reverb
     this.delay = ctx.createDelay(2); this.delayFb = ctx.createGain(); this.delayFb.gain.value = 0.38;
@@ -43,6 +49,8 @@ export class Engine {
     }
     this.updateMix();
   }
+  getFrequencyData(out: Uint8Array<ArrayBuffer>) { this.analyser?.getByteFrequencyData(out); }
+  getWaveformData(out: Uint8Array<ArrayBuffer>) { this.analyser?.getByteTimeDomainData(out); }
   updateMix(song = this.song) {
     this.song = song;
     const t = this.ctx.currentTime;
@@ -148,6 +156,17 @@ export class Engine {
       case 'openhat': { const end = env(0.3, 0.32); const n = noise(7000); n.start(when); n.stop(end); this.keep(n, end); break; }
       case 'tom': { const end = env(0.8, 0.35); tone('sine', 210, 95, 0.3, end); break; }
       case 'rim': { const end = env(0.5, 0.04); tone('square', 1700, 1500, 0.03, end); const n = noise(2500, 'bandpass', 3); n.start(when); n.stop(end); this.keep(n, end); break; }
+      case 'splash': {
+        // bright, fast, short metallic shimmer: high square partials plus crisp high-passed noise
+        const end = env(0.42, 0.24);
+        const n = noise(6500, 'highpass', 0.8);
+        n.start(when); n.stop(end); this.keep(n, end);
+        for (const [f, lvl] of [[3271, 0.16], [4699, 0.13], [6157, 0.11], [7877, 0.09], [9433, 0.07]] as [number, number][]) {
+          const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+          const gg = ctx.createGain(); gg.gain.value = lvl; o.connect(gg).connect(g); o.start(when); o.stop(end); this.keep(o, end);
+        }
+        break;
+      }
       case 'sample': {
         const tr = this.track(ti), buf = this.buffer(tr.padSample);
         if (!buf || !tr.padSample) break;
