@@ -157,13 +157,41 @@ export class Engine {
       case 'tom': { const end = env(0.8, 0.35); tone('sine', 210, 95, 0.3, end); break; }
       case 'rim': { const end = env(0.5, 0.04); tone('square', 1700, 1500, 0.03, end); const n = noise(2500, 'bandpass', 3); n.start(when); n.stop(end); this.keep(n, end); break; }
       case 'splash': {
-        // bright, fast, short metallic shimmer: high square partials plus crisp high-passed noise
-        const end = env(0.42, 0.24);
-        const n = noise(6500, 'highpass', 0.8);
-        n.start(when); n.stop(end); this.keep(n, end);
-        for (const [f, lvl] of [[3271, 0.16], [4699, 0.13], [6157, 0.11], [7877, 0.09], [9433, 0.07]] as [number, number][]) {
-          const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
-          const gg = ctx.createGain(); gg.gain.value = lvl; o.connect(gg).connect(g); o.start(when); o.stop(end); this.keep(o, end);
+        // bright splash cymbal ("TSSSHHHH"): stick attack, an airy noise wash with a long tail, and filtered bronze shimmer
+        const end = when + 1.3, lvl = 0.33; // lvl balances the splash against the rest of the kit
+        const loopNoise = (f: BiquadFilterNode, dest: AudioNode) => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; s.connect(f).connect(dest); s.start(when); s.stop(end); this.keep(s, end); };
+        const filt = (type: BiquadFilterType, f: number, q: number) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+        // 1. stick attack ("ts-"): crisp 7.5 kHz burst, ~25 ms
+        {
+          const ag = ctx.createGain(); ag.connect(g);
+          ag.gain.setValueAtTime(0.0001, when); ag.gain.linearRampToValueAtTime(0.75 * lvl * vel, when + 0.0015); ag.gain.exponentialRampToValueAtTime(0.0001, when + 0.027);
+          loopNoise(filt('bandpass', 7500, 1.2), ag);
+        }
+        // 2. splash wash ("SSHHHH"): high-passed body plus a parallel airy band, blooming fast then rolling off to ~1.15 s
+        {
+          const wg = ctx.createGain(); wg.connect(g);
+          const hp = filt('highpass', 3400, 0.7); hp.connect(wg);
+          const air = filt('bandpass', 7600, 1.1); const airG = ctx.createGain(); airG.gain.value = 0.9; air.connect(airG).connect(wg);
+          const src = ctx.createBufferSource(); src.buffer = this.noise; src.loop = true; src.connect(hp); src.connect(air);
+          src.start(when); src.stop(end); this.keep(src, end);
+          const pk = 0.95 * lvl * vel;
+          wg.gain.setValueAtTime(0.0001, when);
+          wg.gain.linearRampToValueAtTime(pk, when + 0.008);
+          wg.gain.setTargetAtTime(pk * 0.38, when + 0.008, 0.16);   // smooth roll-off over the first ~0.35 s
+          wg.gain.setTargetAtTime(0.0001, when + 0.36, 0.2);        // natural decay out to ~1.15 s
+        }
+        // 3. metallic bronze shimmer: TR-808-style inharmonic squares, filtered into a bright ring (~0.75 s)
+        {
+          const mg = ctx.createGain(); mg.connect(g);
+          const hp = filt('highpass', 4800, 0.7), bp = filt('bandpass', 8000, 1.7); hp.connect(bp).connect(mg);
+          [587, 845, 1026, 1451, 1500, 2222].forEach((f, i) => {
+            const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.detune.value = [0, 6, -5, 8, -7, 4][i];
+            o.connect(hp); o.start(when); o.stop(end); this.keep(o, end);
+          });
+          mg.gain.setValueAtTime(0.0001, when);
+          mg.gain.linearRampToValueAtTime(0.5 * lvl * vel, when + 0.004);
+          mg.gain.exponentialRampToValueAtTime(0.18 * lvl * vel, when + 0.25);
+          mg.gain.exponentialRampToValueAtTime(0.0001, when + 0.8);
         }
         break;
       }
