@@ -24,6 +24,25 @@ const noteName = (n: number) => NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const KEYMAP = 'awsedftgyhujkolp;';
 
+// ---------- appearance themes ----------
+type ThemeId = 'paper' | 'cyberpunk' | 'matrix' | 'terminator' | 'studio';
+interface TlTheme { ruler: string; rulerFg: string; loop: string; loopInk: string; lane: string; laneAlt: string; laneCur: string; mute: string; off: string; loopLane: string; sel: string; selLine: string; beat: string; bar: string; clipLine: string; wave: string; labelBg: string; labelFg: string; head: string; font: string; scan?: string }
+const SANS = 'ui-rounded, system-ui, sans-serif', MONO = 'ui-monospace, Menlo, Consolas, monospace';
+const THEMES: { id: ThemeId; label: string; swatch: [string, string, string]; page: string; tl: TlTheme; waveBg: string; waveFg: string; trim: string }[] = [
+  { id: 'paper', label: 'Paper', swatch: ['#fffaf0', '#f2c94c', '#ff7a59'], page: '#fffaf0', waveBg: '#2b2d42', waveFg: '#7bd389', trim: '#f2c94c',
+    tl: { ruler: '#2b2d42', rulerFg: '#fffaf0', loop: '#f2c94c', loopInk: '#2b2d42', lane: '#fbf7ee', laneAlt: '#f4efe4', laneCur: '#fff3c4', mute: 'rgba(43,45,66,.07)', off: 'rgba(43,45,66,.16)', loopLane: 'rgba(242,201,76,.16)', sel: 'rgba(72,202,228,.28)', selLine: '#1b8fa6', beat: 'rgba(43,45,66,.10)', bar: 'rgba(43,45,66,.35)', clipLine: '#2b2d42', wave: 'rgba(43,45,66,.55)', labelBg: 'rgba(255,250,240,.85)', labelFg: '#2b2d42', head: '#e63946', font: SANS } },
+  { id: 'cyberpunk', label: 'Cyberpunk', swatch: ['#0a0820', '#00f0ff', '#ff2bd6'], page: '#0a0820', waveBg: '#0b0824', waveFg: '#00f0ff', trim: '#ff2bd6',
+    tl: { ruler: '#120d33', rulerFg: '#d8fbff', loop: '#00f0ff', loopInk: '#06101a', lane: '#110e2c', laneAlt: '#16123a', laneCur: '#2c1f5e', mute: 'rgba(0,0,0,.3)', off: 'rgba(0,0,0,.45)', loopLane: 'rgba(0,240,255,.10)', sel: 'rgba(255,43,214,.30)', selLine: '#ff2bd6', beat: 'rgba(0,240,255,.10)', bar: 'rgba(0,240,255,.40)', clipLine: '#0a0820', wave: 'rgba(10,8,32,.6)', labelBg: 'rgba(10,8,32,.82)', labelFg: '#e8fbff', head: '#ff2bd6', font: SANS } },
+  { id: 'matrix', label: 'Matrix', swatch: ['#000000', '#00ff66', '#007a33'], page: '#000000', waveBg: '#001a08', waveFg: '#00ff66', trim: '#b6ffcf',
+    tl: { ruler: '#010d04', rulerFg: '#00ff66', loop: '#00ff66', loopInk: '#001a08', lane: '#010a04', laneAlt: '#031408', laneCur: '#063d17', mute: 'rgba(0,0,0,.35)', off: 'rgba(0,0,0,.55)', loopLane: 'rgba(0,255,102,.08)', sel: 'rgba(182,255,207,.22)', selLine: '#b6ffcf', beat: 'rgba(0,255,102,.10)', bar: 'rgba(0,255,102,.40)', clipLine: '#001a08', wave: 'rgba(0,26,8,.6)', labelBg: 'rgba(0,0,0,.8)', labelFg: '#00ff66', head: '#ffffff', font: MONO, scan: 'rgba(0,255,102,.05)' } },
+  { id: 'terminator', label: 'Terminator', swatch: ['#0d0d0f', '#ff2a3c', '#ffb000'], page: '#0d0d0f', waveBg: '#0a0a0c', waveFg: '#ffb000', trim: '#ff2a3c',
+    tl: { ruler: '#141518', rulerFg: '#ff5a66', loop: '#ffb000', loopInk: '#1a1200', lane: '#16171b', laneAlt: '#1c1d22', laneCur: '#3a1a1e', mute: 'rgba(0,0,0,.3)', off: 'rgba(0,0,0,.45)', loopLane: 'rgba(255,176,0,.10)', sel: 'rgba(255,176,0,.25)', selLine: '#ffb000', beat: 'rgba(255,42,60,.10)', bar: 'rgba(255,42,60,.40)', clipLine: '#0d0d0f', wave: 'rgba(13,13,15,.6)', labelBg: 'rgba(13,13,15,.82)', labelFg: '#ffe3b0', head: '#ff2a3c', font: MONO } },
+  { id: 'studio', label: 'Studio Dark', swatch: ['#1a1b1f', '#f0b44a', '#2bb3a3'], page: '#1a1b1f', waveBg: '#111215', waveFg: '#4fd1c5', trim: '#f0b44a',
+    tl: { ruler: '#101114', rulerFg: '#f3e9d2', loop: '#f0b44a', loopInk: '#1d1606', lane: '#212329', laneAlt: '#26282e', laneCur: '#3d3526', mute: 'rgba(0,0,0,.25)', off: 'rgba(0,0,0,.4)', loopLane: 'rgba(240,180,74,.10)', sel: 'rgba(79,209,197,.25)', selLine: '#4fd1c5', beat: 'rgba(236,230,218,.08)', bar: 'rgba(236,230,218,.28)', clipLine: '#0e0f12', wave: 'rgba(14,15,18,.6)', labelBg: 'rgba(16,17,20,.82)', labelFg: '#f3e9d2', head: '#ff6b6b', font: SANS } },
+];
+const LS_THEME = 'crinklecut.synth.theme';
+const themeById = (id: string | null) => THEMES.find((t) => t.id === id) ?? THEMES[0];
+
 type Attrs = Record<string, unknown>;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...kids: (Node | string | null | undefined | false)[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -91,6 +110,8 @@ export function initSynthStudio(root: HTMLElement) {
   let sel: { ti: number; from: number; to: number } | null = null, selClip: { ti: number; id: string } | null = null;
   let exportBusy = false, saveTimer = 0, raf = 0, selSec = 0, tipIdx = 0;
   const firstVisit = !localStorage.getItem(LS_CUR);
+  let theme = themeById((() => { try { return localStorage.getItem(LS_THEME); } catch { return null; } })());
+  let themePickOpen = false;
   let adv = localStorage.getItem(LS_ADV) === '1', tipsOff = localStorage.getItem(LS_TIPS) === '1';
 
   function loadCurrent(): Song {
@@ -209,6 +230,35 @@ export function initSynthStudio(root: HTMLElement) {
     }
   }
 
+  // ---------- themes & new song ----------
+  function applyTheme(id: ThemeId, persist = true) {
+    theme = themeById(id);
+    const html = document.documentElement;
+    html.setAttribute('data-ss-theme', theme.id);
+    root.setAttribute('data-ss-theme', theme.id);
+    document.body?.setAttribute('data-ss-theme', theme.id);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.page);
+    if (persist) { try { localStorage.setItem(LS_THEME, theme.id); } catch { /* private mode */ } }
+    renderThemePickers();
+    drawTimeline();
+    if (panel === 'sampler') renderPanel();
+  }
+  function themeButtons() {
+    return THEMES.map((t) => h('button', { type: 'button', class: 'theme-opt', 'data-theme': t.id, 'aria-pressed': String(t.id === theme.id),
+      onclick: () => { applyTheme(t.id); toast('Theme: ' + t.label); } },
+      h('span', { class: 'theme-sw', 'aria-hidden': 'true' }, ...t.swatch.map((c) => h('i', { style: 'background:' + c }))), t.label));
+  }
+  function renderThemePickers() {
+    const pick = $('[data-theme-picker]');
+    pick.hidden = !themePickOpen;
+    pick.replaceChildren(h('span', { class: 'seg-l plain' }, 'Appearance'), ...themeButtons());
+    const tb = root.querySelector('[data-theme-btn]');
+    tb?.setAttribute('aria-expanded', String(themePickOpen));
+    tb?.setAttribute('aria-pressed', String(themePickOpen));
+    root.querySelector('[data-song-themes]')?.replaceChildren(...themeButtons());
+  }
+
+  // ---------- top bar ----------
   // ---------- top bar ----------
   function renderTop() {
     const snap = $('[data-snap]'); snap.replaceChildren(h('span', { class: 'seg-l' }, 'Snap'),
@@ -246,6 +296,8 @@ export function initSynthStudio(root: HTMLElement) {
     $('[data-loop]').addEventListener('click', () => { song.loop.on = !song.loop.on; changed({ quiet: true }); renderTop(); });
     $('[data-metro]').addEventListener('click', () => { song.metronome = !song.metronome; changed({ quiet: true }); renderTop(); });
     $('[data-countin]').addEventListener('click', () => { song.countIn = !song.countIn; changed({ quiet: true }); renderTop(); });
+    $('[data-new-top]').addEventListener('click', () => { showStart(true); window.scrollTo({ top: 0 }); });
+    $('[data-theme-btn]').addEventListener('click', () => { themePickOpen = !themePickOpen; renderThemePickers(); });
     $('[data-adv]').addEventListener('click', () => { adv = !adv; localStorage.setItem(LS_ADV, adv ? '1' : '0'); renderTop(); renderPanel(); toast(adv ? 'Advanced controls on' : 'Advanced controls hidden'); });
     $('[data-bpm-down]').addEventListener('click', () => setBpm(song.bpm - 1));
     $('[data-bpm-up]').addEventListener('click', () => setBpm(song.bpm + 1));
@@ -289,44 +341,45 @@ export function initSynthStudio(root: HTMLElement) {
     g.clearRect(0, 0, W, H);
     const B = bpb(), beatPx = p / B;
     // ruler
-    g.fillStyle = '#2b2d42'; g.fillRect(0, 0, W, RULER);
+    const T = theme.tl;
+    g.fillStyle = T.ruler; g.fillRect(0, 0, W, RULER);
     g.textBaseline = 'middle';
     // section band
     let sx0 = 0;
     song.sections.forEach((s, i) => {
       const x = sx0 * p, w = s.bars * p; sx0 += s.bars;
       g.fillStyle = secColour(s.name); g.fillRect(x + 1, 1, w - 2, BAND - 2);
-      if (i === selSec) { g.strokeStyle = '#fffaf0'; g.lineWidth = 2; g.strokeRect(x + 2, 2, w - 4, BAND - 4); }
-      g.fillStyle = '#2b2d42'; g.font = '800 10px ui-rounded, system-ui, sans-serif';
+      if (i === selSec) { g.strokeStyle = '#1d1d2b'; g.lineWidth = 2; g.strokeRect(x + 2, 2, w - 4, BAND - 4); }
+      g.fillStyle = '#2b2d42'; g.font = '800 10px ' + T.font;
       g.save(); g.beginPath(); g.rect(x, 0, w, BAND); g.clip(); g.fillText(s.name, x + 5, BAND / 2 + 1); g.restore();
     });
-    if (song.loop.on) { g.fillStyle = '#f2c94c'; g.fillRect(song.loop.start * p, BAND + 3, (song.loop.end - song.loop.start) * p, RULER - BAND - 6); }
-    g.font = '700 11px ui-rounded, system-ui, sans-serif';
+    if (song.loop.on) { g.fillStyle = T.loop; g.fillRect(song.loop.start * p, BAND + 3, (song.loop.end - song.loop.start) * p, RULER - BAND - 6); }
+    g.font = '700 11px ' + T.font;
     const every = p > 22 ? 1 : p > 11 ? 2 : 4;
-    for (let b = 0; b < song.bars; b++) { const inLoop = song.loop.on && b >= song.loop.start && b < song.loop.end; g.fillStyle = inLoop ? '#2b2d42' : '#fffaf0'; if (b % every === 0) g.fillText(String(b + 1), b * p + 4, (BAND + RULER) / 2); }
+    for (let b = 0; b < song.bars; b++) { const inLoop = song.loop.on && b >= song.loop.start && b < song.loop.end; g.fillStyle = inLoop ? T.loopInk : T.rulerFg; if (b % every === 0) g.fillText(String(b + 1), b * p + 4, (BAND + RULER) / 2); }
     for (const f of song.fx) { g.fillStyle = f.kind === 'riser' ? '#ff7a59' : '#48cae4'; g.beginPath(); g.moveTo(f.bar * p, RULER); g.lineTo((f.bar + f.bars) * p, RULER); g.lineTo((f.bar + f.bars) * p, RULER - 7); g.fill(); }
     // lanes
     song.tracks.forEach((t, i) => {
       const y = RULER + i * LANE;
-      g.fillStyle = i === cur ? '#fff3c4' : i % 2 ? '#f4efe4' : '#fbf7ee'; g.fillRect(0, y, W, LANE);
-      if (t.mute || (song.tracks.some((x) => x.solo) && !t.solo)) { g.fillStyle = 'rgba(43,45,66,.07)'; g.fillRect(0, y, W, LANE); }
+      g.fillStyle = i === cur ? T.laneCur : i % 2 ? T.laneAlt : T.lane; g.fillRect(0, y, W, LANE);
+      if (t.mute || (song.tracks.some((x) => x.solo) && !t.solo)) { g.fillStyle = T.mute; g.fillRect(0, y, W, LANE); }
     });
-    { let b0 = 0; for (const s of song.sections) { song.tracks.forEach((_, i) => { if (s.on[i] === false) { g.fillStyle = 'rgba(43,45,66,.16)'; g.fillRect(b0 * p, RULER + i * LANE, s.bars * p, LANE); } }); b0 += s.bars; } }
-    if (song.loop.on) { g.fillStyle = 'rgba(242,201,76,.16)'; g.fillRect(song.loop.start * p, RULER, (song.loop.end - song.loop.start) * p, 8 * LANE); }
-    if (sel) { g.fillStyle = 'rgba(72,202,228,.28)'; g.fillRect(sel.from * p, RULER + sel.ti * LANE, (sel.to - sel.from) * p, LANE); g.strokeStyle = '#1b8fa6'; g.lineWidth = 2; g.strokeRect(sel.from * p + 1, RULER + sel.ti * LANE + 1, (sel.to - sel.from) * p - 2, LANE - 2); }
+    { let b0 = 0; for (const s of song.sections) { song.tracks.forEach((_, i) => { if (s.on[i] === false) { g.fillStyle = T.off; g.fillRect(b0 * p, RULER + i * LANE, s.bars * p, LANE); } }); b0 += s.bars; } }
+    if (song.loop.on) { g.fillStyle = T.loopLane; g.fillRect(song.loop.start * p, RULER, (song.loop.end - song.loop.start) * p, 8 * LANE); }
+    if (sel) { g.fillStyle = T.sel; g.fillRect(sel.from * p, RULER + sel.ti * LANE, (sel.to - sel.from) * p, LANE); g.strokeStyle = T.selLine; g.lineWidth = 2; g.strokeRect(sel.from * p + 1, RULER + sel.ti * LANE + 1, (sel.to - sel.from) * p - 2, LANE - 2); }
     // grid: beats, then bars on top
-    if (beatPx >= 6) { g.strokeStyle = 'rgba(43,45,66,.10)'; g.lineWidth = 1; g.beginPath(); for (let k = 0; k < song.bars * B; k++) if (k % B) { const x = Math.round(k * beatPx) + 0.5; g.moveTo(x, RULER); g.lineTo(x, H); } g.stroke(); }
-    g.strokeStyle = 'rgba(43,45,66,.35)'; g.lineWidth = 1; g.beginPath(); for (let b = 0; b <= song.bars; b++) { const x = Math.round(b * p) + 0.5; g.moveTo(x, RULER); g.lineTo(x, H); } g.stroke();
+    if (beatPx >= 6) { g.strokeStyle = T.beat; g.lineWidth = 1; g.beginPath(); for (let k = 0; k < song.bars * B; k++) if (k % B) { const x = Math.round(k * beatPx) + 0.5; g.moveTo(x, RULER); g.lineTo(x, H); } g.stroke(); }
+    g.strokeStyle = T.bar; g.lineWidth = 1; g.beginPath(); for (let b = 0; b <= song.bars; b++) { const x = Math.round(b * p) + 0.5; g.moveTo(x, RULER); g.lineTo(x, H); } g.stroke();
     // content
     song.tracks.forEach((t, i) => {
       const y = RULER + i * LANE;
       for (const c of t.clips) {
         const x0 = c.bar * p, w = c.bars * p, isSel = selClip?.id === c.id;
         g.fillStyle = t.colour; g.globalAlpha = 0.85; g.beginPath(); g.roundRect(x0 + 1, y + 4, w - 2, LANE - 8, 6); g.fill(); g.globalAlpha = 1;
-        const pk = clipPeaks(c, w - 4); g.fillStyle = 'rgba(43,45,66,.55)';
+        const pk = clipPeaks(c, w - 4); g.fillStyle = T.wave;
         for (let k = 0; k < pk.length; k++) { const hh = Math.max(1, pk[k] * (LANE - 14)); g.fillRect(x0 + 2 + k, y + LANE / 2 - hh / 2, 1, hh); }
-        g.strokeStyle = '#2b2d42'; g.lineWidth = isSel ? 3 : 1.5; g.beginPath(); g.roundRect(x0 + 1, y + 4, w - 2, LANE - 8, 6); g.stroke();
-        if (isSel) { g.fillStyle = '#2b2d42'; g.fillRect(x0 + w - 9, y + 12, 5, LANE - 24); }
+        g.strokeStyle = T.clipLine; g.lineWidth = isSel ? 3 : 1.5; g.beginPath(); g.roundRect(x0 + 1, y + 4, w - 2, LANE - 8, 6); g.stroke();
+        if (isSel) { g.fillStyle = T.clipLine; g.fillRect(x0 + w - 9, y + 12, 5, LANE - 24); }
       }
       if (t.kind === 'drums') {
         const hits = expandDrums(song, t), row = (LANE - 10) / DRUM_VOICES.length;
@@ -336,7 +389,7 @@ export function initSynthStudio(root: HTMLElement) {
         const notes = expandNotes(song, t);
         let lo = 127, hi = 0; for (const n of notes) { lo = Math.min(lo, n.n); hi = Math.max(hi, n.n); }
         lo -= 2; hi += 2; const rng = Math.max(6, hi - lo);
-        g.fillStyle = t.colour; g.strokeStyle = 'rgba(43,45,66,.6)'; g.lineWidth = 1;
+        g.fillStyle = t.colour; g.strokeStyle = T.clipLine; g.lineWidth = 1;
         for (const n of notes) { if (!trackOn(song, i, Math.floor(n.t / B))) continue; const ny = y + 5 + (1 - (n.n - lo) / rng) * (LANE - 14); g.fillRect(n.t * beatPx, ny, Math.max(2, n.d * beatPx - 1), 4); g.strokeRect(n.t * beatPx + 0.5, ny + 0.5, Math.max(2, n.d * beatPx - 1), 4); }
       }
     });
@@ -344,12 +397,13 @@ export function initSynthStudio(root: HTMLElement) {
     const sx = tlWrap().scrollLeft;
     song.tracks.forEach((t, i) => {
       const y = RULER + i * LANE, label = i + 1 + ' ' + KIND_ICON[t.kind] + ' ' + t.name;
-      g.font = '700 11px ui-rounded, system-ui, sans-serif'; const w = g.measureText(label).width + 10;
-      g.fillStyle = 'rgba(255,250,240,.85)'; g.fillRect(sx + 2, y + 2, w, 15); g.fillStyle = '#2b2d42'; g.fillText(label, sx + 7, y + 10);
+      g.font = '700 11px ' + T.font; const w = g.measureText(label).width + 10;
+      g.fillStyle = T.labelBg; g.fillRect(sx + 2, y + 2, w, 15); g.fillStyle = T.labelFg; g.fillText(label, sx + 7, y + 10);
     });
     // playhead
     const ph = nowBeat();
-    if (ph >= 0) { const x = ph * beatPx; g.strokeStyle = '#e63946'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillStyle = '#e63946'; g.beginPath(); g.moveTo(x - 6, 0); g.lineTo(x + 6, 0); g.lineTo(x, 9); g.fill(); }
+    if (ph >= 0) { const x = ph * beatPx; g.strokeStyle = T.head; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillStyle = T.head; g.beginPath(); g.moveTo(x - 6, 0); g.lineTo(x + 6, 0); g.lineTo(x, 9); g.fill(); }
+    if (T.scan) { g.fillStyle = T.scan; for (let y = RULER; y < H; y += 3) g.fillRect(0, y, W, 1); }
   }
   function bindTimeline() {
     const cv = tlCanvas(), wrap = tlWrap();
@@ -470,7 +524,7 @@ export function initSynthStudio(root: HTMLElement) {
       h('p', { class: 'small' }, 'Pick a style and you’ll get a ready-made track to play with: drums, bass, chords and a full arrangement. Change anything you like.'),
       h('div', { class: 'genres' }, ...(Object.keys(GENRES) as Genre[]).map((g) => h('button', { type: 'button', class: 'genre', style: '--c:' + GENRES[g].colour, 'data-genre': g, onclick: () => pick(g) },
         h('span', { class: 'g-emoji' }, GENRES[g].emoji), h('b', {}, GENRES[g].name), h('small', { class: 'g-bpm' }, GENRES[g].bpm + ' BPM'), h('small', {}, GENRES[g].blurb)))),
-      h('div', { class: 'row' }, btn('📄 Empty song', () => pick('empty'), 'b', { 'data-genre': 'empty' }),
+      h('div', { class: 'row' }, btn('📄 Blank song (start from scratch)', () => pick('empty'), 'b', { 'data-genre': 'empty' }),
         canClose ? btn('Carry on with “' + (song.name || 'my song') + '”', () => { el.hidden = true; }, 'b b--ghost', { 'data-start-close': '' }) : ''),
     ));
   }
@@ -818,11 +872,11 @@ export function initSynthStudio(root: HTMLElement) {
     const draw = () => {
       const w = cv.clientWidth || 340, hh = 120, dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = w * dpr; cv.height = hh * dpr; const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.fillStyle = '#2b2d42'; g.fillRect(0, 0, w, hh);
-      if (d) { const step = d.data.length / w; g.fillStyle = '#7bd389'; for (let x = 0; x < w; x++) { let mx = 0; for (let j = 0; j < step; j += Math.max(1, step / 32)) mx = Math.max(mx, Math.abs(d.data[Math.floor(x * step + j)] || 0)); const y = mx * (hh / 2 - 4) * (m.normalise && m.peak > 0 ? Math.min(8, 0.95 / m.peak) : 1); g.fillRect(x, hh / 2 - Math.min(hh / 2, y), 1, Math.max(1, Math.min(hh, 2 * y))); } }
+      g.fillStyle = theme.waveBg; g.fillRect(0, 0, w, hh);
+      if (d) { const step = d.data.length / w; g.fillStyle = theme.waveFg; for (let x = 0; x < w; x++) { let mx = 0; for (let j = 0; j < step; j += Math.max(1, step / 32)) mx = Math.max(mx, Math.abs(d.data[Math.floor(x * step + j)] || 0)); const y = mx * (hh / 2 - 4) * (m.normalise && m.peak > 0 ? Math.min(8, 0.95 / m.peak) : 1); g.fillRect(x, hh / 2 - Math.min(hh / 2, y), 1, Math.max(1, Math.min(hh, 2 * y))); } }
       const xs = (m.trimStart / m.duration) * w, xe = (m.trimEnd / m.duration) * w;
       g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, xs, hh); g.fillRect(xe, 0, w - xe, hh);
-      g.fillStyle = '#f2c94c'; g.fillRect(xs - 2, 0, 4, hh); g.fillRect(xe - 2, 0, 4, hh); g.fillRect(xs - 10, 0, 12, 18); g.fillRect(xe - 2, hh - 18, 12, 18);
+      g.fillStyle = theme.trim; g.fillRect(xs - 2, 0, 4, hh); g.fillRect(xe - 2, 0, 4, hh); g.fillRect(xs - 10, 0, 12, 18); g.fillRect(xe - 2, hh - 18, 12, 18);
       info.textContent = m.trimStart.toFixed(2) + 's – ' + m.trimEnd.toFixed(2) + 's of ' + m.duration.toFixed(2) + 's';
     };
     let which: 'start' | 'end' | null = null;
@@ -903,6 +957,9 @@ export function initSynthStudio(root: HTMLElement) {
       h('div', { class: 'row' }, btn('💾 Save “' + (song.name || 'My song') + '”', () => { const all = saves(); all[song.name || 'My song'] = { at: new Date().toISOString(), song }; try { localStorage.setItem(LS_SAVES, JSON.stringify(all)); toast('Saved'); } catch { toast('Couldn’t save: storage is full'); } renderSongPanel(); }, 'b', { 'data-save': '' }),
         btn('✨ New song', () => showStart(true), 'b', { 'data-new': '' })),
       Object.keys(sv).length ? h('ul', { class: 'saves' }, ...Object.entries(sv).map(([name, v]) => h('li', {}, h('span', {}, name, h('small', {}, ' · ' + new Date(v.at).toLocaleDateString('en-GB'))), btn('Open', () => adopt(sanitiseSong(v.song))), btn('Delete', () => { if (!confirm('Delete the saved song “' + name + '”?')) return; const all = saves(); delete all[name]; localStorage.setItem(LS_SAVES, JSON.stringify(all)); renderSongPanel(); }, 'b b--warn')))) : h('p', { class: 'small' }, 'Your work also saves itself automatically as you go.'),
+      h('h3', {}, 'Appearance'),
+      h('div', { class: 'ss-theme-pick', 'data-song-themes': '', role: 'group', 'aria-label': 'Appearance' }, ...themeButtons()),
+      h('p', { class: 'small' }, 'Changes how Synth Studio looks. Your song stays the same.'),
       h('h3', {}, 'Export'),
       h('p', { class: 'small' }, 'Everything is rendered on your device. Stems all start at bar 1 and are the same length, so they line up when you drop them into a DAW (GarageBand, Logic, Ableton and so on).'),
       h('div', { class: 'row export' },
@@ -1013,6 +1070,7 @@ export function initSynthStudio(root: HTMLElement) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) for (const id of [...held.keys()]) noteOff(id); });
 
   // ---------- go ----------
+  applyTheme(theme.id, false);
   bindTop(); bindTimeline(); bindKeyboard(); bindPads(); bindChords();
   renderTop(); renderChips(); setPanel('tracks');
   void loadSamples();
@@ -1029,5 +1087,7 @@ export function initSynthStudio(root: HTMLElement) {
     genre: (g: Genre | 'empty') => adopt(genreSong(g)),
     tour: (i: number) => showTour(i),
     start: () => showStart(true),
+    theme: () => theme.id,
+    setTheme: (t: ThemeId) => applyTheme(t),
   };
 }

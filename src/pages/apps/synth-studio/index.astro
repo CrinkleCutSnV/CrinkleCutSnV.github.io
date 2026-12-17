@@ -3,6 +3,19 @@ import Base from '../../../layouts/Base.astro';
 import SynthStudio from '../../../components/SynthStudio.astro';
 ---
 <Base title="Synth Studio · CrinkleCutSnV's playground" description="An eight-track synth studio in your browser: synths, a drum machine, a sampler and a mixer. Record a song and export it as WAV, stems or MIDI.">
+<Fragment slot="head">
+  <script is:inline>
+    // Apply the saved appearance before the page paints, so dark themes don't flash cream.
+    try {
+      var t = localStorage.getItem('crinklecut.synth.theme');
+      if (['cyberpunk', 'matrix', 'terminator', 'studio'].indexOf(t) >= 0) {
+        document.documentElement.setAttribute('data-ss-theme', t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', { cyberpunk: '#0a0820', matrix: '#000000', terminator: '#0d0d0f', studio: '#1a1b1f' }[t]);
+      } else document.documentElement.setAttribute('data-ss-theme', 'paper');
+    } catch (e) {}
+  </script>
+</Fragment>
   <section class="wrap game-page">
     <div class="title-row">
       <h1>Synth Studio 🎹</h1>

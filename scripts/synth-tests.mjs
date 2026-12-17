@@ -254,6 +254,83 @@ async function download(page, sel) {
   check(errors.length === 0, label + ': no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await ctx.close();
 }
+// ---------------- appearance themes + top-bar New song ----------------
+{
+  const label = 'themes';
+  const { ctx, page, errors, st, song, noOverflow } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const themeAttr = () => page.evaluate(() => [document.documentElement.getAttribute('data-ss-theme'), document.querySelector('[data-synth-studio]').getAttribute('data-ss-theme')]);
+  const bodyBg = () => page.evaluate(() => { const b = getComputedStyle(document.body).backgroundColor; return b === 'rgba(0, 0, 0, 0)' ? getComputedStyle(document.documentElement).backgroundColor : b; });
+  await page.locator('[data-genre="house"]').click();
+  await page.evaluate(() => window.__synthStudio.tour(99));
+  check(JSON.stringify(await themeAttr()) === '["paper","paper"]', label + ': starts on the Paper theme');
+  const small = await page.evaluate(() => ['[data-new-top]', '[data-theme-btn]'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return Math.min(r.width, r.height); }));
+  check(small.every((v) => v >= 44), label + ': top-bar New and Theme buttons are at least 44px (' + small.join(', ') + ')');
+  check(!(await page.locator('[data-theme-picker]').isVisible()), label + ': theme picker starts closed');
+  await page.locator('[data-theme-btn]').click();
+  check(await page.locator('[data-theme-picker]').isVisible() && (await page.locator('[data-theme-picker] [data-theme]').count()) === 5, label + ': Theme button opens a picker with 5 themes');
+  check((await page.locator('[data-theme-btn]').getAttribute('aria-expanded')) === 'true', label + ': Theme button reports expanded');
+  await shot(page, 'theme-picker-phone');
+  const expect = { cyberpunk: 'rgb(10, 8, 32)', matrix: 'rgb(0, 0, 0)', terminator: 'rgb(13, 13, 15)', studio: 'rgb(26, 27, 31)', paper: 'rgb(255, 250, 240)' };
+  for (const t of ['cyberpunk', 'matrix', 'terminator', 'studio', 'paper']) {
+    await page.locator('[data-theme-picker] [data-theme="' + t + '"]').click();
+    const attrs = await themeAttr();
+    const stored = await page.evaluate(() => localStorage.getItem('crinklecut.synth.theme'));
+    const pressed = await page.locator('[data-theme-picker] [data-theme="' + t + '"]').getAttribute('aria-pressed');
+    check(attrs[0] === t && attrs[1] === t && stored === t && pressed === 'true', label + ': choosing ' + t + ' applies it to the page and the app, and saves it');
+    check((await bodyBg()) === expect[t], label + ': ' + t + ' page background is ' + expect[t] + ' (got ' + (await bodyBg()) + ')');
+  }
+  // dark-theme readability: button text should be light, not the old dark ink
+  await page.locator('[data-theme-picker] [data-theme="cyberpunk"]').click();
+  const darkText = await page.evaluate(() => getComputedStyle(document.querySelector('.arr-acts .b')).color);
+  check(darkText !== 'rgb(43, 45, 66)', label + ': dark themes use light button text (' + darkText + ')');
+  await page.locator('[data-theme-btn]').click();
+  // persistence across reload, applied before paint by the head script
+  await page.reload();
+  check((await themeAttr())[0] === 'cyberpunk' && (await bodyBg()) === expect.cyberpunk, label + ': Cyberpunk survives a reload');
+  check(!(await page.locator('[data-start]').isVisible()), label + ': reload goes back to the song');
+  for (const t of ['cyberpunk', 'matrix', 'terminator', 'studio']) {
+    await page.evaluate((t) => window.__synthStudio.setTheme(t), t);
+    for (const p of ['tracks', 'keys', 'drums', 'sampler', 'mixer', 'song']) {
+      await page.evaluate((p) => window.__synthStudio.panel(p), p);
+      await page.waitForTimeout(80);
+      await noOverflow(t + ' ' + p, label);
+    }
+    await page.evaluate(() => window.__synthStudio.panel('song'));
+    check((await page.locator('[data-song-themes] [data-theme]').count()) === 5, label + ': ' + t + ': Song tab lists all 5 themes');
+    check((await page.locator('[data-song-themes] [data-theme="' + t + '"]').getAttribute('aria-pressed')) === 'true', label + ': ' + t + ': Song tab marks the active theme');
+    await page.evaluate(() => window.__synthStudio.start());
+    await noOverflow(t + ' start screen', label);
+    await page.locator('[data-start-close]').click();
+    await page.evaluate(() => window.__synthStudio.tour(0));
+    await noOverflow(t + ' walkthrough', label);
+    await page.evaluate(() => window.__synthStudio.tour(99));
+  }
+  // Song tab theme row switches themes
+  await page.evaluate(() => window.__synthStudio.panel('song'));
+  await page.locator('[data-song-themes] [data-theme="matrix"]').click();
+  check((await themeAttr())[0] === 'matrix' && (await page.evaluate(() => localStorage.getItem('crinklecut.synth.theme'))) === 'matrix', label + ': Song tab theme row switches to Matrix');
+  // top-bar New song opens the genre picker, including the blank song
+  const before = JSON.stringify(await song());
+  await page.locator('[data-new-top]').click();
+  check(await page.locator('[data-start]').isVisible(), label + ': top-bar ✨ New opens “Start a new song”');
+  check((await page.locator('[data-genre]').count()) === 5 && (await page.locator('[data-genre="empty"]').isVisible()), label + ': …with House, Disco, Techno, Drum & Bass and a blank song');
+  await page.locator('[data-start-close]').click();
+  check(!(await page.locator('[data-start]').isVisible()) && JSON.stringify(await song()) === before, label + ': closing it keeps the current song');
+  await page.locator('[data-new-top]').click();
+  await page.locator('[data-genre="empty"]').click();
+  check(!(await page.locator('[data-start]').isVisible()) && (await song()).tracks.every((t) => !t.notes.length && !t.hits.length && !t.clips.length), label + ': Blank song starts an empty track');
+  await page.evaluate(() => window.__synthStudio.panel('song'));
+  check(await page.locator('[data-song] [data-new]').isVisible(), label + ': the Song tab still has its own New song button');
+  // timeline canvas follows the theme
+  await page.evaluate(() => window.__synthStudio.panel('tracks'));
+  await page.waitForTimeout(200);
+  const px = await page.evaluate(() => { const cv = document.querySelector('[data-timeline]'); const g = cv.getContext('2d'); const d = g.getImageData(Math.round(cv.width * 0.9), cv.height - 4, 1, 1).data; return [d[0], d[1], d[2]]; });
+  check(px[0] < 60 && px[1] < 60 && px[2] < 60, label + ': timeline background is dark in Matrix (' + px.join(',') + ')');
+  await shot(page, 'theme-matrix-check-phone');
+  check(errors.length === 0, label + ': no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+  await ctx.close();
+}
+
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const page = await ctx.newPage(); await page.goto(BASE + '/');

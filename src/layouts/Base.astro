@@ -13,6 +13,7 @@ const here = Astro.url.pathname;
     <meta name="description" content={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="theme-color" content="#fffaf0" />
+    <slot name="head" />
   </head>
   <body class={wide ? 'is-wide' : ''}>
     <header class="site-header">
