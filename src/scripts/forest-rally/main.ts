@@ -361,7 +361,8 @@ export function initForestRally(root: HTMLElement): void {
       }
       if (override) controls.setOverride(null);
       updateGhost();
-      scene.updateAndRender(car, dt);
+      // Simulation only: the live animation loop draws the next frame, and tests call renderNow().
+      // Rendering here made per-step test loops queue thousands of software-GL frames.
       updateHud();
       return { maxAirborne, maxHeightAboveGround };
     },

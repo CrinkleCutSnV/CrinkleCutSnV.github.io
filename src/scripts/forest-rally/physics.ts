@@ -408,8 +408,13 @@ export function stepPhysics(
 
     // Launch airborne if going fast over a crest whose slope drops away faster than gravity!
     const crestDrop = car.vy - predictedVy;
+    // Only leave the ground at or past the crest lip: on the steep launch face the
+    // car's vertical speed can briefly outrun the slope, which used to pop it into
+    // the air mid-ramp so it landed straight back on the climb and never jumped.
+    const atCrestLip = surf.slopeY < 0.08;
     if (
       car.vy > 1.15 &&
+      atCrestLip &&
       (crestDrop > 0.85 || (prevSurface.jumpFactor > 0.4 && surf.slopeY < prevSurface.slopeY - 0.025))
     ) {
       car.airborne = true;

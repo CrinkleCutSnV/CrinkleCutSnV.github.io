@@ -54,16 +54,25 @@ export function loadGhost(): GhostTrace | null {
     if (!raw) return null;
     const packed = JSON.parse(raw) as { lap?: number; s?: number[][] };
     if (!packed || !Array.isArray(packed.s) || packed.s.length < 2) return null;
-    const samples: GhostPose[] = packed.s.map((a) => ({
-      t: (a[0] ?? 0) / 100,
-      x: (a[1] ?? 0) / 20,
-      y: (a[2] ?? 0) / 20,
-      z: (a[3] ?? 0) / 20,
-      yaw: (a[4] ?? 0) / 1000,
-      pitch: (a[5] ?? 0) / 1000,
-      roll: (a[6] ?? 0) / 1000,
-    }));
-    return { lapTime: (packed.lap ?? 0) / 100, samples };
+    const samples: GhostPose[] = [];
+    for (const a of packed.s) {
+      // Ignore a corrupted trace rather than feeding NaN poses into the 3D ghost.
+      if (!Array.isArray(a) || a.length < 7 || !a.slice(0, 7).every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+      const pose: GhostPose = {
+        t: a[0] / 100,
+        x: a[1] / 20,
+        y: a[2] / 20,
+        z: a[3] / 20,
+        yaw: a[4] / 1000,
+        pitch: a[5] / 1000,
+        roll: a[6] / 1000,
+      };
+      if (samples.length && pose.t < samples[samples.length - 1].t) return null;
+      samples.push(pose);
+    }
+    const lapTime = (packed.lap ?? 0) / 100;
+    if (!Number.isFinite(lapTime) || lapTime <= 0) return null;
+    return { lapTime, samples };
   } catch {
     return null;
   }
