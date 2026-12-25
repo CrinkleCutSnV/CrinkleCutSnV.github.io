@@ -12,6 +12,28 @@ export interface PadElements {
   leftHbZone: HTMLElement;
   rightPad: HTMLElement;
   rightPuck: HTMLElement;
+  joy?: HTMLElement | null;
+  joyPuck?: HTMLElement | null;
+  hbButton?: HTMLElement | null;
+}
+
+export type ControlMode = 'pads' | 'joystick';
+export const CONTROL_MODE_KEY = 'crinklecut.forestRally.controlMode';
+
+export function loadControlMode(): ControlMode {
+  try {
+    return localStorage.getItem(CONTROL_MODE_KEY) === 'joystick' ? 'joystick' : 'pads';
+  } catch {
+    return 'pads';
+  }
+}
+
+export function saveControlMode(mode: ControlMode): void {
+  try {
+    localStorage.setItem(CONTROL_MODE_KEY, mode);
+  } catch {
+    /* storage unavailable: mode still applies for this visit */
+  }
 }
 
 export interface ControlCallbacks {
@@ -42,6 +64,33 @@ export function interpretLeftPad(nx: number, ny: number): { throttle: number; br
   return { throttle: 0, brake: 0, handbrake: false };
 }
 
+/**
+ * Pure mapping from a normalised joystick vector (nx, ny in [-1, 1], +ny = down, +nx = right).
+ * Up = proportional gas, down = proportional brake/reverse, left/right = proportional steering.
+ * Diagonals blend both, so one thumb can steer and modulate the pedals together.
+ */
+export function interpretJoystick(nx: number, ny: number): { throttle: number; brake: number; steer: number } {
+  const radialDead = 0.1;
+  const mag = Math.hypot(nx, ny);
+  if (mag <= radialDead) return { throttle: 0, brake: 0, steer: 0 };
+  // Rescale so full deflection on a diagonal still reaches full pedal + full lock.
+  const axis = (v: number) => {
+    const a = Math.abs(v);
+    if (a <= radialDead) return 0;
+    const m = Math.min(1, (a - radialDead) / (1 - radialDead));
+    return Math.sign(v) * m;
+  };
+  const ax = axis(nx);
+  const ay = axis(ny);
+  const steerMag = Math.abs(ax);
+  const steer = Math.sign(ax) * (0.65 * steerMag + 0.35 * steerMag * steerMag);
+  return {
+    throttle: ay < 0 ? -ay : 0,
+    brake: ay > 0 ? ay : 0,
+    steer,
+  };
+}
+
 /** Pure mapping from normalised right-pad x (nx in [-1, 1]) to steering (-1 left .. +1 right). */
 export function interpretRightPad(nx: number): number {
   const deadzone = 0.05;
@@ -58,6 +107,12 @@ export class RallyControls {
   private leftNormX = 0;
   private leftNormY = 0;
   private rightNormX = 0;
+  private joyPointerId: number | null = null;
+  private joyNormX = 0;
+  private joyNormY = 0;
+  private hbPointerId: number | null = null;
+  private hbHeld = false;
+  private mode: ControlMode = 'pads';
 
   private keys = new Set<string>();
   private keySteer = 0;
@@ -69,7 +124,128 @@ export class RallyControls {
   ) {
     this.bindLeftPad();
     this.bindRightPad();
+    this.bindJoystick();
+    this.bindHandbrakeButton();
     this.bindKeyboard();
+  }
+
+  getMode(): ControlMode {
+    return this.mode;
+  }
+
+  setMode(mode: ControlMode): void {
+    this.mode = mode;
+    this.releaseAll();
+  }
+
+  private releaseAll(): void {
+    this.leftPointerId = null;
+    this.rightPointerId = null;
+    this.joyPointerId = null;
+    this.hbPointerId = null;
+    this.hbHeld = false;
+    this.leftNormX = 0;
+    this.leftNormY = 0;
+    this.rightNormX = 0;
+    this.joyNormX = 0;
+    this.joyNormY = 0;
+    this.renderLeftVisuals();
+    this.renderRightVisuals();
+    this.renderJoyVisuals();
+    this.renderHbButton();
+  }
+
+  private updateJoyFromClient(clientX: number, clientY: number): void {
+    const joy = this.els.joy;
+    if (!joy) return;
+    const rect = joy.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const radius = Math.max(24, Math.min(rect.width, rect.height) * 0.36);
+    let nx = (clientX - cx) / radius;
+    let ny = (clientY - cy) / radius;
+    const mag = Math.hypot(nx, ny);
+    if (mag > 1) {
+      nx /= mag;
+      ny /= mag;
+    }
+    this.joyNormX = nx;
+    this.joyNormY = ny;
+    this.renderJoyVisuals();
+  }
+
+  private renderJoyVisuals(): void {
+    const joy = this.els.joy;
+    const puck = this.els.joyPuck;
+    if (!joy || !puck) return;
+    const rect = joy.getBoundingClientRect();
+    const travel = Math.min(rect.width, rect.height) * 0.3;
+    const px = this.joyNormX * travel;
+    const py = this.joyNormY * travel;
+    puck.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+    const parsed = interpretJoystick(this.joyNormX, this.joyNormY);
+    joy.classList.toggle('is-active', this.joyPointerId !== null);
+    joy.classList.toggle('is-gas', parsed.throttle > 0.05);
+    joy.classList.toggle('is-brake', parsed.brake > 0.05);
+  }
+
+  private renderHbButton(): void {
+    const btn = this.els.hbButton;
+    if (!btn) return;
+    btn.classList.toggle('is-engaged', this.hbHeld);
+    btn.setAttribute('aria-pressed', String(this.hbHeld));
+  }
+
+  private bindJoystick(): void {
+    const joy = this.els.joy;
+    if (!joy) return;
+    joy.addEventListener('pointerdown', (e) => {
+      if (this.joyPointerId !== null || this.mode !== 'joystick') return;
+      e.preventDefault();
+      this.notifyInteract();
+      this.joyPointerId = e.pointerId;
+      try { joy.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      this.updateJoyFromClient(e.clientX, e.clientY);
+    });
+    joy.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.joyPointerId) return;
+      e.preventDefault();
+      this.updateJoyFromClient(e.clientX, e.clientY);
+    });
+    const release = (e: PointerEvent) => {
+      if (e.pointerId !== this.joyPointerId) return;
+      this.joyPointerId = null;
+      this.joyNormX = 0;
+      this.joyNormY = 0;
+      this.renderJoyVisuals();
+    };
+    joy.addEventListener('pointerup', release);
+    joy.addEventListener('pointercancel', release);
+    joy.addEventListener('lostpointercapture', release);
+  }
+
+  private bindHandbrakeButton(): void {
+    const btn = this.els.hbButton;
+    if (!btn) return;
+    btn.addEventListener('pointerdown', (e) => {
+      if (this.mode !== 'joystick') return;
+      e.preventDefault();
+      this.notifyInteract();
+      this.hbPointerId = e.pointerId;
+      this.hbHeld = true;
+      try { btn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      this.renderHbButton();
+    });
+    const release = (e: PointerEvent) => {
+      if (this.hbPointerId !== null && e.pointerId !== this.hbPointerId) return;
+      this.hbPointerId = null;
+      this.hbHeld = false;
+      this.renderHbButton();
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   private notifyInteract(): void {
@@ -205,6 +381,16 @@ export class RallyControls {
   }
 
   /** Programmatic test helper for automated verification. */
+  /** Programmatic test helper: joystick deflection and separate HB button. */
+  setTestJoystick(nx: number, ny: number, hb = false): void {
+    this.joyNormX = nx;
+    this.joyNormY = ny;
+    this.joyPointerId = nx === 0 && ny === 0 ? null : 997;
+    this.hbHeld = hb;
+    this.renderJoyVisuals();
+    this.renderHbButton();
+  }
+
   setTestPad(side: 'left' | 'right', nx: number, ny = 0): void {
     if (side === 'left') {
       this.leftNormX = nx;
@@ -223,8 +409,12 @@ export class RallyControls {
   }
 
   sample(dt: number): ControlInput {
-    const padLeft = interpretLeftPad(this.leftNormX, this.leftNormY);
-    const padSteer = interpretRightPad(this.rightNormX);
+    const joyMode = this.mode === 'joystick';
+    const padLeft = joyMode
+      ? { throttle: 0, brake: 0, handbrake: false }
+      : interpretLeftPad(this.leftNormX, this.leftNormY);
+    const padSteer = joyMode ? 0 : interpretRightPad(this.rightNormX);
+    const joy = joyMode ? interpretJoystick(this.joyNormX, this.joyNormY) : { throttle: 0, brake: 0, steer: 0 };
 
     const kGas = this.keys.has('ArrowUp') || this.keys.has('KeyW') ? 1 : 0;
     const kBrake = this.keys.has('ArrowDown') || this.keys.has('KeyS') ? 1 : 0;
@@ -237,10 +427,11 @@ export class RallyControls {
     this.keySteer += (kSteerTarget - this.keySteer) * Math.min(1, dt * 11);
     if (Math.abs(this.keySteer) < 0.01 && kSteerTarget === 0) this.keySteer = 0;
 
-    const throttle = Math.max(padLeft.throttle, kGas);
-    const brake = Math.max(padLeft.brake, kBrake);
-    const handbrake = padLeft.handbrake || kHb;
-    const steer = Math.abs(padSteer) > 0.01 ? padSteer : this.keySteer;
+    const throttle = Math.max(padLeft.throttle, joy.throttle, kGas);
+    const brake = Math.max(padLeft.brake, joy.brake, kBrake);
+    const handbrake = padLeft.handbrake || (joyMode && this.hbHeld) || kHb;
+    const touchSteer = Math.abs(padSteer) > 0.01 ? padSteer : joy.steer;
+    const steer = Math.abs(touchSteer) > 0.01 ? touchSteer : this.keySteer;
 
     if (this.overrideInput) {
       return {

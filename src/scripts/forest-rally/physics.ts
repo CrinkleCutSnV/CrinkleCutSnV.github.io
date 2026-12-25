@@ -99,6 +99,74 @@ const CAR_RADIUS = 1.15;
 
 export const OUT_LAP_START_U = 0.805;
 
+// Selectable cars: the AWD 90s rally car (default) and the lighter FWD Hatch.
+export type CarKind = 'awd' | 'hatch';
+export const CAR_KEY = 'crinklecut.forestRally.car';
+
+interface CarTune {
+  maxForward: number;
+  engineAccel: number;
+  aeroDrag: number;
+  steerGain: number;     // steering authority before grip limits
+  turnIn: number;        // yaw response rate
+  powerSteerCut: number; // how much full throttle reduces steering authority (FWD understeer)
+  liftYawBoost: number;  // extra rotation when lifting off mid-corner (lift-off oversteer)
+  hbYaw: number;         // handbrake yaw allowance
+  hbKick: number;        // handbrake lateral kick
+}
+
+const CAR_TUNES: Record<CarKind, CarTune> = {
+  awd: {
+    maxForward: MAX_FORWARD_SPEED,
+    engineAccel: ENGINE_ACCEL,
+    aeroDrag: AERO_DRAG,
+    steerGain: 2.45,
+    turnIn: 1,
+    powerSteerCut: 0,
+    liftYawBoost: 0,
+    hbYaw: 2.15,
+    hbKick: 3.8,
+  },
+  hatch: {
+    maxForward: 50.0,    // lower top speed than the AWD car (~150 km/h achieved)
+    engineAccel: 32.5,   // zippy low-end pull from the light front-driven hatch
+    aeroDrag: 0.0062,
+    steerGain: 2.75,     // nimbler turn-in
+    turnIn: 1.22,
+    powerSteerCut: 0.34, // flooring it mid-corner pushes the driven front wheels wide
+    liftYawBoost: 0.6,  // lifting mid-corner tucks the nose in briskly
+    hbYaw: 2.75,         // light rear whips round on the handbrake
+    hbKick: 6.2,
+  },
+};
+
+let activeCarKind: CarKind = 'awd';
+
+export function setCarKind(kind: CarKind): void {
+  activeCarKind = kind === 'hatch' ? 'hatch' : 'awd';
+}
+
+export function getCarKind(): CarKind {
+  return activeCarKind;
+}
+
+export function loadCarKind(): CarKind {
+  try {
+    return localStorage.getItem(CAR_KEY) === 'hatch' ? 'hatch' : 'awd';
+  } catch {
+    return 'awd';
+  }
+}
+
+export function saveCarKind(kind: CarKind): void {
+  try {
+    localStorage.setItem(CAR_KEY, kind);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+
 export function createInitialCar(track: RallyTrack, startU = OUT_LAP_START_U): CarState {
   const s = track.sampleAtU(startU);
   // Facing tangent (tx, tz): forward = (-sin(yaw), -cos(yaw)) => yaw = atan2(-tx, -tz)
@@ -209,6 +277,9 @@ export function stepPhysics(
 
   if (!race.outLap) race.lapTime += clampedDt;
 
+  const tune = CAR_TUNES[activeCarKind];
+  const isHatch = activeCarKind === 'hatch';
+
   // Smooth steering visual & response
   car.steerAngle += (input.steer - car.steerAngle) * Math.min(1, clampedDt * 12);
 
@@ -237,9 +308,9 @@ export function stepPhysics(
     let accel = 0;
     if (input.throttle > 0.01) {
       // Torque curve: strong low-end punch, tapers smoothly near top speed
-      const speedRatio = Math.max(0, vFwd / MAX_FORWARD_SPEED);
+      const speedRatio = Math.max(0, vFwd / tune.maxForward);
       const torque = Math.max(0.18, 1 - speedRatio * 0.72);
-      accel += input.throttle * ENGINE_ACCEL * torque;
+      accel += input.throttle * tune.engineAccel * torque;
     }
 
     if (input.brake > 0.01) {
@@ -261,7 +332,7 @@ export function stepPhysics(
     // Natural drag + off-track verge resistance
     const drag =
       ROLLING_DRAG * Math.sign(vFwd) * Math.min(1, Math.abs(vFwd) * 0.5) +
-      AERO_DRAG * vFwd * Math.abs(vFwd) +
+      tune.aeroDrag * vFwd * Math.abs(vFwd) +
       (offRoad ? (onVerge ? VERGE_EXTRA_DRAG * 0.75 : VERGE_EXTRA_DRAG * 1.15) * Math.sign(vFwd) * Math.min(1, Math.abs(vFwd) / 7) : 0);
 
     // Subtle gravity effect on slopes
@@ -269,7 +340,7 @@ export function stepPhysics(
     const slopeAccel = -GRAVITY * prevSurface.slopeY * alignTrack * 0.35;
 
     vFwd += (accel - drag + slopeAccel) * clampedDt;
-    vFwd = Math.max(-MAX_REVERSE_SPEED, Math.min(MAX_FORWARD_SPEED, vFwd));
+    vFwd = Math.max(-MAX_REVERSE_SPEED, Math.min(tune.maxForward, vFwd));
 
     // --- Steering & speed-limited gravel grip (Colin McRae style) ---
     const absSpeed = Math.abs(vFwd);
@@ -288,12 +359,22 @@ export function stepPhysics(
     // radius is wider than Curva Grande, the Lesmos and Parabolica.
     const gripYaw = latGrip / Math.max(absSpeed, 5.2);
     const steerMag = Math.min(1, Math.abs(input.steer));
-    let desiredYaw = steerMag * 2.45 * speedFactor;
-    const yawAllowance = input.handbrake ? 2.15 : 1.12;
+    let desiredYaw = steerMag * tune.steerGain * speedFactor;
+    const cornering = steerMag > 0.15 && absSpeed > 8;
+    if (isHatch && cornering && !input.handbrake) {
+      // FWD: power understeer on the throttle, lift-off oversteer when you ease off.
+      desiredYaw *= 1 - tune.powerSteerCut * input.throttle;
+      if (input.throttle < 0.35 && input.brake < 0.2) desiredYaw *= 1 + tune.liftYawBoost * (1 - input.throttle / 0.35);
+    }
+    let yawAllowance = input.handbrake ? tune.hbYaw : 1.12;
+    // Lift-off oversteer can exceed the normal grip-limited yaw so the light rear steps out.
+    if (isHatch && cornering && !input.handbrake && input.throttle < 0.35 && input.brake < 0.2) {
+      yawAllowance *= 1 + tune.liftYawBoost * (1 - input.throttle / 0.35);
+    }
     desiredYaw = Math.min(desiredYaw, gripYaw * yawAllowance + (input.handbrake ? 0.55 : 0.08));
     const targetYawRate = -Math.sign(input.steer || 0) * desiredYaw * reverseSign;
 
-    const yawLerp = input.handbrake ? 10.5 : 8.2;
+    const yawLerp = (input.handbrake ? 10.5 : 8.2) * tune.turnIn;
     car.yawRate += (targetYawRate - car.yawRate) * Math.min(1, clampedDt * yawLerp);
     car.yaw += car.yawRate * clampedDt;
 
@@ -318,6 +399,12 @@ export function stepPhysics(
     const sliding = Math.abs(vLat) > 1.1;
     if (input.throttle > 0.82 && sliding && absSpeed > 10 && !input.handbrake) slipDamp *= 0.52;
     if (input.throttle < 0.55 && !input.handbrake) slipDamp *= 1.28;
+    if (isHatch && !input.handbrake) {
+      // Driven front tyres scrub sideways grip when pulling hard: the nose runs wide.
+      if (input.throttle > 0.8 && absSpeed > 9) slipDamp *= 0.78;
+      // Lift-off: weight moves forward, the light rear goes light and steps out.
+      if (input.throttle < 0.3 && Math.abs(input.steer) > 0.15 && absSpeed > 9) slipDamp *= 0.62;
+    }
 
     const damped = vLat * Math.exp(-slipDamp * clampedDt);
     let dLat = damped - vLat;
@@ -326,11 +413,17 @@ export function stepPhysics(
     vLat += dLat;
 
     if (input.handbrake && absSpeed > 6 && Math.abs(input.steer) > 0.1) {
-      vLat += input.steer * 3.8 * clampedDt;
+      vLat += input.steer * tune.hbKick * clampedDt;
     }
     // Power oversteer: flat throttle plus steering pushes the rear outward.
-    if (input.throttle > 0.85 && Math.abs(input.steer) > 0.15 && absSpeed > 16 && !input.handbrake) {
+    if (!isHatch && input.throttle > 0.85 && Math.abs(input.steer) > 0.15 && absSpeed > 16 && !input.handbrake) {
       vLat += Math.sign(input.steer) * 2.4 * input.throttle * clampedDt;
+    }
+    // FWD power understeer: on throttle the front pulls the car wide of the steering line,
+    // and on the exit the front-wheel pull straightens the car.
+    if (isHatch && input.throttle > 0.8 && absSpeed > 10 && !input.handbrake) {
+      const pull = Math.abs(input.steer) > 0.15 ? -Math.sign(input.steer) : -Math.sign(vLat);
+      vLat += pull * 2.6 * input.throttle * clampedDt;
     }
 
     car.vx = vFwd * nFx + vLat * nRx;

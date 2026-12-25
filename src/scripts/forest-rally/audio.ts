@@ -4,6 +4,12 @@
 import type { CarState } from './physics';
 
 export class RallyAudio {
+  private pitchScale = 1;
+
+  /** The FWD Hatch has a perkier, higher-revving engine note. */
+  setCarKind(kind: 'awd' | 'hatch'): void {
+    this.pitchScale = kind === 'hatch' ? 1.24 : 1;
+  }
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private engineOsc1: OscillatorNode | null = null;
@@ -121,7 +127,7 @@ export class RallyAudio {
     }
     const now = this.ctx.currentTime;
     const rpmNorm = Math.max(0, Math.min(1, (car.rpm - 1200) / 6400));
-    const baseFreq = 46 + rpmNorm * 138;
+    const baseFreq = (46 + rpmNorm * 138) * this.pitchScale;
     this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.04);
     this.engineOsc2.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.04);
     this.engineFilter.frequency.setTargetAtTime(260 + rpmNorm * 820 + throttle * 240, now, 0.05);

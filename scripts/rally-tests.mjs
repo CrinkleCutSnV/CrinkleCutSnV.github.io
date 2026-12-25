@@ -316,6 +316,221 @@ try {
   check(ghostRes.storedBytes > 200 && ghostRes.storedBytes < 25000 && ghostRes.info.samples >= 10, 'finishing a best lap records and persists a compact ghost trace (' + ghostRes.storedBytes + ' bytes, ' + ghostRes.info.samples + ' samples)');
   check(ghostRes.visible && ghostRes.moved > 2, 'ghost car renders and moves on the next lap (' + ghostRes.moved.toFixed(1) + ' m)');
 
+
+  // === 1b. Full-screen 3D view with transparent floating controls, 1-finger joystick, FWD Hatch ===
+  const fsRes = await page.evaluate(() => {
+    const rect = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+    const shell = rect('[data-fr-root]');
+    const canvas = rect('[data-fr-viewport] canvas');
+    const deck = rect('.fr-deck');
+    const deckStyle = getComputedStyle(document.querySelector('.fr-deck'));
+    const padStyle = getComputedStyle(document.querySelector('[data-fr-left-pad]'));
+    return {
+      canvasFillsShell: canvas.height >= shell.height - 8 && canvas.width >= shell.width - 8,
+      canvasH: canvas.height,
+      shellH: shell.height,
+      deckOverCanvas: deck.top < canvas.bottom - 40 && Math.abs(deck.bottom - canvas.bottom) < 8,
+      deckBg: deckStyle.backgroundColor,
+      deckPointer: deckStyle.pointerEvents,
+      padBg: padStyle.backgroundImage + ' ' + padStyle.backgroundColor,
+      padTouch: padStyle.touchAction,
+      overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    };
+  });
+  check(fsRes.canvasFillsShell, '3D canvas fills the whole game stage (' + fsRes.canvasH.toFixed(0) + ' of ' + fsRes.shellH.toFixed(0) + ' px)');
+  check(fsRes.deckOverCanvas, 'control deck floats as an overlay over the bottom of the 3D view');
+  check(/rgba\(0, 0, 0, 0\)|transparent/.test(fsRes.deckBg) && fsRes.deckPointer === 'none', 'control overlay is transparent and lets touches through (' + fsRes.deckBg + ')');
+  check(/rgba\([^)]*0\.[0-3]\d*\)/.test(fsRes.padBg), 'control pads are semi-transparent');
+  check(fsRes.padTouch === 'none', 'touch pads keep touch-action: none');
+  check(!fsRes.overflowX, 'no horizontal overflow with the full-screen layout');
+
+  await page.evaluate(() => {
+    const api = window.__forestRally;
+    api.setControlMode('pads');
+    api.setCar('awd');
+    api.teleportToU(0.0, 0);
+    api.renderNow();
+  });
+  await page.screenshot({ timeout: 20000, path: OUT + '/rally-phone-transparent-2f.png' });
+
+  // Switch to 1-finger joystick via the HUD button
+  await page.click('[data-fr-mode-btn]');
+  const joyUi = await page.evaluate(() => {
+    const vis = (sel) => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; };
+    const hb = document.querySelector('[data-fr-hb-btn]')?.getBoundingClientRect();
+    return {
+      mode: window.__forestRally.getControlMode(),
+      label: document.querySelector('[data-fr-mode-btn]')?.textContent.trim(),
+      joyVisible: vis('[data-fr-joy]'),
+      hbVisible: vis('[data-fr-hb-btn]'),
+      padsHidden: !vis('[data-fr-left-pad]') && !vis('[data-fr-right-pad]'),
+      hbSize: hb ? Math.min(hb.width, hb.height) : 0,
+      joyTouch: getComputedStyle(document.querySelector('[data-fr-joy]')).touchAction,
+      stored: localStorage.getItem('crinklecut.forestRally.controlMode'),
+    };
+  });
+  check(joyUi.mode === 'joystick' && joyUi.joyVisible && joyUi.hbVisible && joyUi.padsHidden, 'HUD toggle switches to the 1-finger joystick with separate HB button (button "' + joyUi.label + '")');
+  check(joyUi.hbSize >= 56, 'separate HB button is chunky and touch-friendly (' + joyUi.hbSize.toFixed(0) + ' px)');
+  check(joyUi.joyTouch === 'none', 'joystick keeps touch-action: none');
+  check(joyUi.stored === 'joystick', 'joystick mode is saved to localStorage');
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => Boolean(window.__forestRally), { timeout: 10000 });
+  const joyReload = await page.evaluate(() => ({ mode: window.__forestRally.getControlMode(), attr: document.querySelector('[data-fr-root]').dataset.frMode }));
+  check(joyReload.mode === 'joystick' && joyReload.attr === 'joystick', 'joystick mode persists across reload');
+
+  // Real pointer drag on the joystick: up + right
+  const joyBox = await page.locator('[data-fr-joy]').boundingBox();
+  const jcx = joyBox.x + joyBox.width / 2;
+  const jcy = joyBox.y + joyBox.height / 2;
+  const rad = Math.min(joyBox.width, joyBox.height) * 0.36;
+  await page.mouse.move(jcx, jcy);
+  await page.mouse.down();
+  await page.mouse.move(jcx + rad * 0.7, jcy - rad * 0.7, { steps: 6 });
+  await page.evaluate(() => {
+    const api = window.__forestRally;
+    api.skipCountdown();
+    api.teleportToU(0.0, 8);
+  });
+  const yaw0 = await page.evaluate(() => window.__forestRally.getState().yaw);
+  await page.evaluate(() => window.__forestRally.stepMany(50, 1 / 60));
+  const diag = await page.evaluate(() => window.__forestRally.getState());
+  await page.mouse.up();
+  check(diag.speedKmh > 30 && diag.yaw < yaw0 - 0.05, 'joystick diagonal up-right accelerates and steers right (' + diag.speedKmh.toFixed(0) + ' km/h, yaw change ' + (diag.yaw - yaw0).toFixed(2) + ')');
+
+  // Pull straight down on the joystick: brake
+  await page.evaluate(() => window.__forestRally.teleportToU(0.0, 25));
+  await page.mouse.move(jcx, jcy);
+  await page.mouse.down();
+  await page.mouse.move(jcx, jcy + rad * 0.9, { steps: 5 });
+  await page.evaluate(() => window.__forestRally.stepMany(40, 1 / 60));
+  const joyBrake = await page.evaluate(() => window.__forestRally.getState());
+  await page.mouse.up();
+  check(joyBrake.braking && joyBrake.speedKmh < 60, 'joystick pulled down brakes (' + joyBrake.speedKmh.toFixed(0) + ' km/h)');
+
+  // Separate HB button
+  await page.evaluate(() => window.__forestRally.teleportToU(0.0, 22));
+  const hbBox = await page.locator('[data-fr-hb-btn]').boundingBox();
+  await page.mouse.move(hbBox.x + hbBox.width / 2, hbBox.y + hbBox.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => window.__forestRally.stepMany(6, 1 / 60));
+  const hbState = await page.evaluate(() => ({ hb: window.__forestRally.getState().handbraking, cls: document.querySelector('[data-fr-hb-btn]').classList.contains('is-engaged') }));
+  await page.mouse.up();
+  await page.evaluate(() => window.__forestRally.stepMany(2, 1 / 60));
+  const hbReleased = await page.evaluate(() => window.__forestRally.getState().handbraking);
+  check(hbState.hb && hbState.cls && !hbReleased, 'separate HB button engages the handbrake while held and releases on lift');
+
+  const map = await page.evaluate(() => ({
+    up: window.__forestRally.interpretJoystick(0, -0.9),
+    down: window.__forestRally.interpretJoystick(0, 0.9),
+    diag: window.__forestRally.interpretJoystick(0.6, -0.6),
+  }));
+  check(map.up.throttle > 0.8 && map.down.brake > 0.8 && map.diag.throttle > 0.4 && map.diag.steer > 0.3, 'joystick mapping: up = gas, down = brake, diagonal = gas + steer');
+
+  await page.evaluate(() => { try { localStorage.removeItem('crinklecut.forestRally.bestGhost'); } catch {} });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => Boolean(window.__forestRally), { timeout: 10000 });
+  await page.evaluate(() => { window.__forestRally.setControlMode('joystick'); });
+  await page.evaluate(() => {
+    const api = window.__forestRally;
+    api.setTestJoystick(0, 0, false);
+    try { localStorage.removeItem('crinklecut.forestRally.bestGhost'); } catch {}
+    api.teleportToU(0.0, 0);
+    api.renderNow();
+  });
+  await page.screenshot({ timeout: 20000, path: OUT + '/rally-phone-joystick.png' });
+
+  // Switch back to 2-finger pads and confirm pads still drive
+  await page.click('[data-fr-mode-btn]');
+  const padsBack = await page.evaluate(() => {
+    const api = window.__forestRally;
+    const vis = (sel) => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none'; };
+    api.teleportToU(0.0, 0);
+    api.setTestPad('left', 0, -0.9);
+    api.stepMany(60, 1 / 60);
+    const st = api.getState();
+    api.setTestPad('left', 0, 0);
+    return { mode: api.getControlMode(), pads: vis('[data-fr-left-pad]') && vis('[data-fr-right-pad]'), joyHidden: !vis('[data-fr-joy]'), speed: st.speedKmh, stored: localStorage.getItem('crinklecut.forestRally.controlMode') };
+  });
+  check(padsBack.mode === 'pads' && padsBack.pads && padsBack.joyHidden && padsBack.speed > 40 && padsBack.stored === 'pads', 'switching back to 2-finger pads restores dual-thumb driving (' + padsBack.speed.toFixed(0) + ' km/h)');
+
+  // FWD Hatch
+  await page.click('[data-fr-car-btn]');
+  const hatchUi = await page.evaluate(() => ({ car: window.__forestRally.getCar(), label: document.querySelector('[data-fr-car-btn]')?.textContent.trim(), stored: localStorage.getItem('crinklecut.forestRally.car') }));
+  check(hatchUi.car === 'hatch' && /hatch/i.test(hatchUi.label) && hatchUi.stored === 'hatch', 'car button switches to the FWD Hatch ("' + hatchUi.label + '") and saves the choice');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => Boolean(window.__forestRally), { timeout: 10000 });
+  const hatchReload = await page.evaluate(() => window.__forestRally.getCar());
+  check(hatchReload === 'hatch', 'FWD Hatch choice persists across reload');
+
+  const carPerf = await page.evaluate(() => {
+    const api = window.__forestRally;
+    const run = (kind) => {
+      api.setCar(kind);
+      api.teleportToU(0.0, 0);
+      let top = 0;
+      for (let i = 0; i < 60 * 6; i++) {
+        api.stepMany(1, 1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+        const st = api.getState();
+        if (st.u < 0.095) top = Math.max(top, st.speedKmh);
+      }
+      api.teleportToU(0.0, 0);
+      api.stepMany(75, 1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+      const early = api.getState().speedKmh;
+      const turn = (throttle) => {
+        api.teleportToU(0.0, 25);
+        const y0 = api.getState().yaw;
+        api.stepMany(75, 1 / 60, { throttle, brake: 0, steer: 0.7, handbrake: false });
+        let d = api.getState().yaw - y0;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        return -d;
+      };
+      const full = turn(1);
+      const lift = turn(0);
+      api.teleportToU(0.0, 25);
+      const y0 = api.getState().yaw;
+      api.stepMany(24, 1 / 60, { throttle: 0.6, brake: 0, steer: 0.7, handbrake: true });
+      api.stepMany(20, 1 / 60, { throttle: 0.6, brake: 0, steer: 0.7, handbrake: false });
+      let dh = api.getState().yaw - y0;
+      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh < -Math.PI) dh += Math.PI * 2;
+      return { top, early, full, lift, hb: -dh };
+    };
+    const awd = run('awd');
+    const hatch = run('hatch');
+    api.setCar('awd');
+    return { awd, hatch };
+  });
+  const dg = (r) => (r * 180 / Math.PI).toFixed(0);
+  check(carPerf.hatch.top < carPerf.awd.top - 8 && carPerf.hatch.top > 135, 'Hatch has a lower top speed than the AWD car (' + carPerf.hatch.top.toFixed(0) + ' vs ' + carPerf.awd.top.toFixed(0) + ' km/h)');
+  check(carPerf.hatch.early > carPerf.awd.early + 2, 'Hatch has zippy low-end acceleration (' + carPerf.hatch.early.toFixed(0) + ' vs ' + carPerf.awd.early.toFixed(0) + ' km/h after 1.25 s)');
+  check(carPerf.hatch.full < carPerf.hatch.lift * 0.8, 'Hatch understeers on full throttle compared with lifting (' + dg(carPerf.hatch.full) + ' deg vs ' + dg(carPerf.hatch.lift) + ' deg turned)');
+  check(carPerf.hatch.lift > carPerf.awd.lift * 1.15, 'Hatch turns in more eagerly off throttle (' + dg(carPerf.hatch.lift) + ' deg vs AWD ' + dg(carPerf.awd.lift) + ' deg)');
+  check(carPerf.hatch.hb > carPerf.awd.hb * 1.1, 'Hatch handbrake whips the rear round more (' + dg(carPerf.hatch.hb) + ' deg vs AWD ' + dg(carPerf.awd.hb) + ' deg)');
+
+  const pageText = await page.evaluate(() => document.body.innerText);
+  check(!/\bmini\b/i.test(pageText), 'no Mini branding in the page text');
+
+  await page.evaluate(() => { try { localStorage.removeItem('crinklecut.forestRally.bestGhost'); } catch {} });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => Boolean(window.__forestRally), { timeout: 10000 });
+  await page.evaluate(() => {
+    const api = window.__forestRally;
+    api.setCar('hatch');
+    api.setControlMode('joystick');
+    api.skipCountdown();
+    try { localStorage.removeItem('crinklecut.forestRally.bestGhost'); } catch {}
+    api.teleportToU(0.0, 0);
+    api.renderNow();
+  });
+  await page.screenshot({ timeout: 20000, path: OUT + '/rally-phone-hatch.png' });
+  await page.evaluate(() => {
+    window.__forestRally.setCar('awd');
+    window.__forestRally.setControlMode('pads');
+    try { localStorage.removeItem('crinklecut.forestRally.car'); localStorage.removeItem('crinklecut.forestRally.controlMode'); } catch {}
+  });
+
   await phoneCtx.close();
 
   // === 2. Desktop View (1280x860) ===

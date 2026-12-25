@@ -10,12 +10,16 @@ import {
   medalForLap,
   resetCarToTrack,
   stepPhysics,
+  loadCarKind,
+  saveCarKind,
+  setCarKind,
+  type CarKind,
   type CarState,
   type ControlInput,
   type RaceState,
 } from './physics';
 import { RallyAudio } from './audio';
-import { RallyControls, interpretLeftPad, interpretRightPad } from './controls';
+import { RallyControls, interpretLeftPad, interpretRightPad, interpretJoystick, loadControlMode, saveControlMode, type ControlMode } from './controls';
 import { RallyScene } from './scene';
 import {
   GHOST_DT,
@@ -154,6 +158,11 @@ export function initForestRally(root: HTMLElement): void {
   const leftHbZone = root.querySelector<HTMLElement>('[data-fr-hb-zone]')!;
   const rightPad = root.querySelector<HTMLElement>('[data-fr-right-pad]')!;
   const rightPuck = root.querySelector<HTMLElement>('[data-fr-right-puck]')!;
+  const joy = root.querySelector<HTMLElement>('[data-fr-joy]');
+  const joyPuck = root.querySelector<HTMLElement>('[data-fr-joy-puck]');
+  const hbButton = root.querySelector<HTMLElement>('[data-fr-hb-btn]');
+  const modeBtn = root.querySelector<HTMLButtonElement>('[data-fr-mode-btn]');
+  const carBtn = root.querySelector<HTMLButtonElement>('[data-fr-car-btn]');
 
   const track = new RallyTrack(480);
   const savedBest = readNumber(BEST_LAP_KEY);
@@ -185,7 +194,7 @@ export function initForestRally(root: HTMLElement): void {
   };
 
   const controls = new RallyControls(
-    { leftPad, leftPuck, leftHbZone, rightPad, rightPuck },
+    { leftPad, leftPuck, leftHbZone, rightPad, rightPuck, joy, joyPuck, hbButton },
     {
       onFirstInteraction: () => audio.unlock(),
       onCameraToggle: toggleCam,
@@ -193,6 +202,43 @@ export function initForestRally(root: HTMLElement): void {
       onMuteToggle: toggleMute,
     }
   );
+
+  let controlMode: ControlMode = loadControlMode();
+  const applyControlMode = (mode: ControlMode) => {
+    controlMode = mode;
+    controls.setMode(mode);
+    root.dataset.frMode = mode;
+    if (modeBtn) {
+      modeBtn.textContent = mode === 'joystick' ? '1F Stick' : '2F Pads';
+      modeBtn.setAttribute('aria-pressed', String(mode === 'joystick'));
+      modeBtn.setAttribute('aria-label', mode === 'joystick' ? 'Controls: one-finger joystick. Tap for two-thumb pads' : 'Controls: two-thumb pads. Tap for one-finger joystick');
+    }
+  };
+  applyControlMode(controlMode);
+  modeBtn?.addEventListener('click', () => {
+    const next: ControlMode = controlMode === 'joystick' ? 'pads' : 'joystick';
+    applyControlMode(next);
+    saveControlMode(next);
+  });
+
+  let carKind: CarKind = loadCarKind();
+  const applyCarKind = (kind: CarKind) => {
+    carKind = kind;
+    setCarKind(kind);
+    scene.setCarKind(kind);
+    audio.setCarKind(kind);
+    if (carBtn) {
+      carBtn.textContent = kind === 'hatch' ? 'Car: Hatch' : 'Car: AWD';
+      carBtn.setAttribute('aria-pressed', String(kind === 'hatch'));
+      carBtn.setAttribute('aria-label', kind === 'hatch' ? 'Car: FWD Hatch. Tap for the AWD rally car' : 'Car: AWD rally car. Tap for the FWD Hatch');
+    }
+  };
+  applyCarKind(carKind);
+  carBtn?.addEventListener('click', () => {
+    const next: CarKind = carKind === 'hatch' ? 'awd' : 'hatch';
+    applyCarKind(next);
+    saveCarKind(next);
+  });
 
   camBtn.addEventListener('click', toggleCam);
   muteBtn.addEventListener('click', toggleMute);
@@ -323,6 +369,12 @@ export function initForestRally(root: HTMLElement): void {
     }),
     interpretLeftPad,
     interpretRightPad,
+    interpretJoystick,
+    setControlMode: (mode: ControlMode) => applyControlMode(mode),
+    getControlMode: () => controlMode,
+    setCar: (kind: CarKind) => applyCarKind(kind),
+    getCar: () => carKind,
+    setTestJoystick: (nx: number, ny: number, hb = false) => controls.setTestJoystick(nx, ny, hb),
     setTestPad: (side: 'left' | 'right', nx: number, ny = 0) => controls.setTestPad(side, nx, ny),
     setOverride: (inp: Partial<ControlInput> | null) => controls.setOverride(inp),
     skipCountdown: () => {

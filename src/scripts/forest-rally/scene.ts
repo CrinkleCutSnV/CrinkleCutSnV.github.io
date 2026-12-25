@@ -72,6 +72,9 @@ export class RallyScene {
   cameraMode: CameraMode = 'chase';
 
   private carGroup: THREE.Group;
+  private carKind: 'awd' | 'hatch' = 'awd';
+  private awdModel!: ReturnType<RallyScene['buildRallyCar']>;
+  private hatchModel!: ReturnType<RallyScene['buildHatchCar']>;
   private ghostGroup: THREE.Group | null = null;
   private ghostBody: THREE.Object3D | null = null;
   private carBodyGroup: THREE.Group;
@@ -132,7 +135,12 @@ export class RallyScene {
 
     // Build car
     const built = this.buildRallyCar();
-    this.carGroup = built.root;
+    this.awdModel = built;
+    this.hatchModel = this.buildHatchCar();
+    this.hatchModel.root.visible = false;
+    // Both models live under one container so hiding the AWD body never hides the Hatch.
+    this.carGroup = new THREE.Group();
+    this.carGroup.add(built.root, this.hatchModel.root);
     this.carBodyGroup = built.body;
     this.frontLeftPivot = built.flPivot;
     this.frontRightPivot = built.frPivot;
@@ -757,6 +765,169 @@ export class RallyScene {
     };
   }
 
+  /** Compact classic rally hatchback: stubby wheelbase, upright screen, cream roof, twin spot lamps. */
+  private buildHatchCar(): {
+    root: THREE.Group;
+    body: THREE.Group;
+    flPivot: THREE.Group;
+    frPivot: THREE.Group;
+    wheels: THREE.Object3D[];
+    brakeMat: THREE.MeshStandardMaterial;
+  } {
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb5614f, roughness: 0.55, metalness: 0.06 }); // muted terracotta red
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.6 }); // cream roof
+    const glassMat = new THREE.MeshStandardMaterial({ color: PALETTE.carGlass, roughness: 0.25, metalness: 0.2 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x3b4049, roughness: 0.8 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.35, metalness: 0.4 });
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xfff1b8, emissiveIntensity: 0.45 });
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0xf7f2e8, roughness: 0.7 });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: PALETTE.brakeOff, emissive: PALETTE.brakeOff, emissiveIntensity: 0.25 });
+
+    // Short, tall body
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.62, 3.05), bodyMat);
+    chassis.position.set(0, 0.64, 0);
+    body.add(chassis);
+
+    // Stubby bonnet, slightly lower than the cabin
+    const bonnet = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.12, 0.82), bodyMat);
+    bonnet.position.set(0, 0.98, -1.08);
+    body.add(bonnet);
+
+    // Upright cabin with cream roof
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 1.78), bodyMat);
+    cabin.position.set(0, 1.28, 0.28);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.08, 1.84), roofMat);
+    roof.position.set(0, 1.67, 0.28);
+    body.add(cabin, roof);
+
+    // Cream roof stripes
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x4f6d8a, roughness: 0.5 });
+    for (const sx of [-0.22, 0.22]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 1.8), stripeMat);
+      stripe.position.set(sx, 1.72, 0.28);
+      body.add(stripe);
+    }
+
+    // Boxy upright windscreen, rear hatch glass and side glass
+    const windscreen = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.6, 0.06), glassMat);
+    windscreen.position.set(0, 1.3, -0.64);
+    windscreen.rotation.x = -0.12;
+    const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.52, 0.06), glassMat);
+    rearGlass.position.set(0, 1.3, 1.18);
+    rearGlass.rotation.x = 0.08;
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.53, 0.46, 1.5), glassMat);
+    sideGlass.position.set(0, 1.32, 0.3);
+    body.add(windscreen, rearGlass, sideGlass);
+
+    // Front grille and chrome bumpers
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.26, 0.05), darkMat);
+    grille.position.set(0, 0.66, -1.54);
+    const bumperF = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.12, 0.1), chromeMat);
+    bumperF.position.set(0, 0.4, -1.56);
+    const bumperR = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.12, 0.1), chromeMat);
+    bumperR.position.set(0, 0.4, 1.56);
+    body.add(grille, bumperF, bumperR);
+
+    // Round headlights plus twin rally spot lamps on the grille
+    const headGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.08, 14);
+    headGeo.rotateX(Math.PI / 2);
+    for (const sx of [-0.6, 0.6]) {
+      const hl = new THREE.Mesh(headGeo, lampMat);
+      hl.position.set(sx, 0.72, -1.55);
+      body.add(hl);
+    }
+    const spotGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.12, 14);
+    spotGeo.rotateX(Math.PI / 2);
+    for (const sx of [-0.2, 0.2]) {
+      const spot = new THREE.Mesh(spotGeo, lampMat);
+      spot.position.set(sx, 0.7, -1.6);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 14), chromeMat);
+      rim.position.set(sx, 0.7, -1.66);
+      body.add(spot, rim);
+    }
+
+    // Rally number plate on the door and bonnet
+    const doorPlate = new THREE.BoxGeometry(0.03, 0.34, 0.42);
+    for (const sx of [-0.82, 0.82]) {
+      const plate = new THREE.Mesh(doorPlate, plateMat);
+      plate.position.set(sx, 0.72, 0.1);
+      body.add(plate);
+    }
+    const bonnetPlate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.02, 0.3), plateMat);
+    bonnetPlate.position.set(0, 1.05, -1.08);
+    body.add(bonnetPlate);
+
+    // Brake / tail lights
+    const blGeo = new THREE.BoxGeometry(0.26, 0.2, 0.06);
+    for (const sx of [-0.62, 0.62]) {
+      const bl = new THREE.Mesh(blGeo, brakeMat);
+      bl.position.set(sx, 0.72, 1.54);
+      body.add(bl);
+    }
+
+    // Compact wheels on a short wheelbase
+    const tyreGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.24, 14);
+    tyreGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.26, 10);
+    rimGeo.rotateZ(Math.PI / 2);
+    const tyreMat = new THREE.MeshLambertMaterial({ color: PALETTE.carTyre });
+    const rimMat = new THREE.MeshLambertMaterial({ color: PALETTE.carWheel });
+    const makeWheel = () => {
+      const w = new THREE.Group();
+      w.add(new THREE.Mesh(tyreGeo, tyreMat), new THREE.Mesh(rimGeo, rimMat));
+      return w;
+    };
+    const flPivot = new THREE.Group();
+    flPivot.position.set(-0.8, 0.31, -0.98);
+    const flW = makeWheel();
+    flPivot.add(flW);
+    const frPivot = new THREE.Group();
+    frPivot.position.set(0.8, 0.31, -0.98);
+    const frW = makeWheel();
+    frPivot.add(frW);
+    const rlW = makeWheel();
+    rlW.position.set(-0.8, 0.31, 0.92);
+    const rrW = makeWheel();
+    rrW.position.set(0.8, 0.31, 0.92);
+    root.add(flPivot, frPivot, rlW, rrW);
+
+    return { root, body, flPivot, frPivot, wheels: [flW, frW, rlW, rrW], brakeMat };
+  }
+
+  /** Swap the visible car (and its matching ghost) between the AWD rally car and the FWD Hatch. */
+  setCarKind(kind: 'awd' | 'hatch'): void {
+    if (kind === this.carKind) return;
+    this.carKind = kind;
+    const showHatch = kind === 'hatch';
+    this.awdModel.root.visible = !showHatch;
+    this.hatchModel.root.visible = showHatch;
+    const active = showHatch ? this.hatchModel : this.awdModel;
+    this.carBodyGroup = active.body;
+    this.frontLeftPivot = active.flPivot;
+    this.frontRightPivot = active.frPivot;
+    this.wheelMeshes = active.wheels;
+    this.brakeMat = active.brakeMat;
+    this.rebuildGhostCar();
+  }
+
+  private rebuildGhostCar(): void {
+    if (this.ghostGroup) {
+      this.scene.remove(this.ghostGroup);
+      this.ghostGroup.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry.dispose();
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) m.dispose();
+      });
+    }
+    this.buildGhostCar();
+  }
+
   private buildDustPool(): void {
     const geo = new THREE.DodecahedronGeometry(0.45, 0);
     for (let i = 0; i < 42; i++) {
@@ -829,7 +1000,9 @@ export class RallyScene {
 
 
   private buildGhostCar(): void {
-    const ghost = this.carGroup.clone(true);
+    const source = this.carKind === 'hatch' ? this.hatchModel.root : this.awdModel.root;
+    const ghost = source.clone(true);
+    ghost.visible = false;
     ghost.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -888,6 +1061,13 @@ export class RallyScene {
     const w = this.container.clientWidth || 390;
     const h = Math.max(1, this.container.clientHeight || 520);
     this.camera.aspect = w / h;
+    // Full-screen view: the bottom of the canvas sits under the translucent controls,
+    // so shift the frustum down to lift the car (and the road ahead) above the thumbs.
+    const deck = this.container.parentElement?.querySelector<HTMLElement>('.fr-deck');
+    const deckH = deck ? deck.getBoundingClientRect().height : 0;
+    const shift = Math.round(Math.min(h * 0.22, deckH * 0.62));
+    if (shift > 0) this.camera.setViewOffset(w, h, 0, shift, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
@@ -1013,7 +1193,7 @@ export class RallyScene {
       // Bonnet camera: seated just above the windscreen looking over the rally bonnet
       const desiredPos = new THREE.Vector3(
         car.x + fx * 0.35,
-        car.y + 1.56 + car.suspensionOffset * 0.5,
+        car.y + (this.carKind === 'hatch' ? 1.2 : 1.56) + car.suspensionOffset * 0.5,
         car.z + fz * 0.35
       );
       const desiredLook = new THREE.Vector3(
