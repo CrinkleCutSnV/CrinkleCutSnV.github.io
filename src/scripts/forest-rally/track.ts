@@ -76,10 +76,11 @@ function latOf(s: TrackSample, x: number, z: number): number {
   return (x - s.x) * s.rx + (z - s.z) * s.rz;
 }
 
-export const TRACK_HALF_WIDTH = 5.9; // 11.8 m wide forest rally stage (~69% of the old F1-style width)
-export const VERGE_HALF_WIDTH = 7.7; // narrow ~1.8 m dusty verge
-export const TREE_LINE_HALF_WIDTH = 8.4; // solid tree trunks start here
-export const FOREST_WALL_HALF_WIDTH = 9.4; // car centre can't pass the tree line
+export const TRACK_HALF_WIDTH = 6.75; // 13.5 m forest rally stage: wider than the tight 11.8 m cut, narrower than v1
+export const VERGE_HALF_WIDTH = 11.4; // open grassy/sandy runoff, about 4.6 m beyond the dirt edge
+export const TREE_LINE_HALF_WIDTH = 12.1; // trunks start ~5.3 m beyond the dirt edge
+export const FOREST_WALL_HALF_WIDTH = 13.3; // car centre can't pass the tree line
+export const INSIDE_CORNER_EXTRA = 3.6; // extra clearance on the inside of bends so the next corner is visible
 
 // Clockwise Monza F1 silhouette in (x, z) where +x is East and -z is North.
 // Start/Finish straight runs South->North along the West side (x = -120).
@@ -337,6 +338,7 @@ export class RallyTrack {
     const zones: { name: string; u0: number; u1: number }[] = [
       { name: 'Rettifilo', u0: 0.08, u1: 0.19 },
       { name: 'Roggia', u0: 0.33, u1: 0.41 },
+      { name: 'Lesmo 2', u0: 0.49, u1: 0.535 },
       { name: 'Ascari', u0: 0.64, u1: 0.77 },
     ];
 
@@ -387,21 +389,46 @@ export class RallyTrack {
             kind: b === 0 ? 'timber' : 'bale',
           });
         }
-        // Outside braking-zone markers, a little before the apex, so running wide hits timber.
-        const before = this.samples[(pk.i - 8 + n) % n];
-        const outside = -inside;
-        for (let b = 0; b < 3; b++) {
-          const sb = this.samples[(pk.i - 10 + b * 2 + n) % n];
-          const lat = outside * (TRACK_HALF_WIDTH + 1.7);
-          this.obstacles.push({
-            x: sb.x + sb.rx * lat,
-            z: sb.z + sb.rz * lat,
-            y: sb.y,
-            radius: 0.85,
-            kind: 'timber',
-          });
-        }
-        void before;
+        // No solid timber on the outside: a small mistake should run onto the open runoff.
+      }
+    }
+
+
+    // Lesmo 1 is a gentle right-hander: its curvature peak is below the chicane threshold,
+    // and the earlier kink is a left. Place the inside bales on the right at the real apex.
+    {
+      const lesmoU = 0.45;
+      let best = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < n; i++) {
+        const d = Math.abs(this.samples[i].u - lesmoU);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      const turn: 1 | -1 = 1;
+      const s0 = this.samples[best];
+      this.apexes.push({ name: 'Lesmo 1', u: s0.u, turn });
+      const inside = turn;
+      for (let b = -2; b <= 2; b++) {
+        const sb = this.samples[(best + b * 2 + n) % n];
+        const lat = inside * (TRACK_HALF_WIDTH + 1.55 + Math.abs(b) * 0.15);
+        this.obstacles.push({
+          x: sb.x + sb.rx * lat,
+          z: sb.z + sb.rz * lat,
+          y: sb.y,
+          radius: 1.15,
+          kind: 'bale',
+        });
+      }
+      for (let b = -1; b <= 1; b++) {
+        const sb = this.samples[(best + b * 3 + n) % n];
+        const lat = inside * (TRACK_HALF_WIDTH + 3.6);
+        this.obstacles.push({
+          x: sb.x + sb.rx * lat,
+          z: sb.z + sb.rz * lat,
+          y: sb.y,
+          radius: 1.2,
+          kind: b === 0 ? 'timber' : 'bale',
+        });
       }
     }
 
@@ -418,10 +445,13 @@ export class RallyTrack {
       const stride = dense ? 1 : 2;
       if (i % stride !== 0) continue;
       for (const side of [-1, 1]) {
-        const lat = side * (TREE_LINE_HALF_WIDTH + 0.55 + ((i * 7 + side) % 5) * 0.18);
+        const k = this.curvatureAt(i);
+        const inside = k > 0.008 ? 1 : k < -0.008 ? -1 : 0;
+        const extra = side === inside ? INSIDE_CORNER_EXTRA : 0;
+        const lat = side * (TREE_LINE_HALF_WIDTH + extra + 0.45 + ((i * 7 + side) % 5) * 0.22);
         const x = s.x + s.rx * lat;
         const z = s.z + s.rz * lat;
-        if (this.distanceToCentreline(x, z) < TREE_LINE_HALF_WIDTH - 0.15) continue;
+        if (this.distanceToCentreline(x, z) < TREE_LINE_HALF_WIDTH + extra - 0.2) continue;
         // Don't plant a tree on top of a chicane bale.
         if (this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < 2.2)) continue;
         this.trees.push({ x, z, y: s.y * 0.4, radius: 0.55, kind: 'tree' });
@@ -429,10 +459,13 @@ export class RallyTrack {
       // Second rank of trunks just behind the edge line, so the forest reads as solid.
       if (i % 2 === 0) {
         for (const side of [-1, 1]) {
-          const lat = side * (TREE_LINE_HALF_WIDTH + 3.2 + (i % 3) * 0.4);
+          const k2 = this.curvatureAt(i);
+          const inside2 = k2 > 0.008 ? 1 : k2 < -0.008 ? -1 : 0;
+          const extra2 = side === inside2 ? INSIDE_CORNER_EXTRA : 0;
+          const lat = side * (TREE_LINE_HALF_WIDTH + extra2 + 3.4 + (i % 3) * 0.45);
           const x = s.x + s.rx * lat;
           const z = s.z + s.rz * lat;
-          if (this.distanceToCentreline(x, z) < TREE_LINE_HALF_WIDTH + 1.6) continue;
+          if (this.distanceToCentreline(x, z) < TREE_LINE_HALF_WIDTH + extra2 + 1.8) continue;
           this.trees.push({ x, z, y: 0, radius: 0.6, kind: 'tree' });
         }
       }
@@ -602,20 +635,40 @@ export class RallyTrack {
     return Math.sqrt(minD2);
   }
 
-  /** Active Colin McRae co-driver pace note for current normalised track position u. */
-  activePaceNote(u: number): PaceNote {
+  /**
+   * Active Colin McRae co-driver pace note.
+   * Calls the next corner about 120 m ahead at low speed, stretching to ~160 m when fast.
+   * Before that window, keep showing the feature the car is currently on.
+   */
+  activePaceNote(u: number, speedMs = 28): PaceNote {
     const wu = wrapU(u);
-    let chosen = this.paceNotes[this.paceNotes.length - 1];
-    let bestDist = Infinity;
+    const speedT = Math.max(0, Math.min(1, (Math.abs(speedMs) - 12) / 32));
+    const lookaheadM = 120 + speedT * 40;
+    const lookaheadU = lookaheadM / Math.max(1, this.totalLength);
+
+    let next: PaceNote | null = null;
+    let nextAhead = Infinity;
+    let current = this.paceNotes[this.paceNotes.length - 1];
+    let currentBehind = Infinity;
+
     for (const note of this.paceNotes) {
-      // Distance ahead from wu to note.u (wrapping around 1)
       let ahead = note.u - wu;
-      if (ahead < -0.025) ahead += 1;
-      if (ahead >= -0.025 && ahead < bestDist) {
-        bestDist = ahead;
-        chosen = note;
+      if (ahead < -0.5) ahead += 1;
+      if (ahead > 0.5) ahead -= 1;
+      if (ahead >= -0.012 && ahead < nextAhead) {
+        nextAhead = ahead;
+        next = note;
+      }
+      if (ahead < -0.012) {
+        const behind = -ahead;
+        if (behind < currentBehind) {
+          currentBehind = behind;
+          current = note;
+        }
       }
     }
-    return chosen;
+
+    if (next && nextAhead <= lookaheadU) return next;
+    return current;
   }
 }

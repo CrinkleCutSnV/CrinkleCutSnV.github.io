@@ -107,10 +107,10 @@ export class RallyScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(PALETTE.sky);
-    this.scene.fog = new THREE.Fog(PALETTE.fog, 110, 390);
+    this.scene.fog = new THREE.Fog(PALETTE.fog, 210, 620);
 
     const aspect = (container.clientWidth || 390) / Math.max(1, container.clientHeight || 520);
-    this.camera = new THREE.PerspectiveCamera(62, aspect, 0.3, 460);
+    this.camera = new THREE.PerspectiveCamera(64, aspect, 0.3, 720);
 
     // Soft pastel lighting
     const hemi = new THREE.HemisphereLight(0xf6f9fc, 0xb8c1a8, 1.05);
@@ -130,6 +130,7 @@ export class RallyScene {
     this.buildStartGantry();
     this.buildJumpMarkers();
     this.buildCornerChevrons();
+    this.buildBrakingBoards();
     this.buildInstancedForest();
     this.buildChicaneBarriers();
 
@@ -165,15 +166,15 @@ export class RallyScene {
   private buildTrackRibbon(): void {
     // Cross-section across track width: outer-left verge -> left edge -> left rut -> centre -> right rut -> right edge -> outer-right verge
     const profile = [
-      { lat: -VERGE_HALF_WIDTH - 1.6, yOff: -0.42, col: new THREE.Color(PALETTE.ground) },
-      { lat: -VERGE_HALF_WIDTH, yOff: -0.16, col: PALETTE.verge },
+      { lat: -TREE_LINE_HALF_WIDTH - 2.2, yOff: -0.46, col: new THREE.Color(PALETTE.ground) },
+      { lat: -VERGE_HALF_WIDTH, yOff: -0.12, col: PALETTE.verge },
       { lat: -TRACK_HALF_WIDTH, yOff: 0.0, col: PALETTE.dirtMain },
       { lat: -3.2, yOff: 0.02, col: PALETTE.dirtRut },
       { lat: 0.0, yOff: 0.05, col: PALETTE.dirtMain },
       { lat: 3.2, yOff: 0.02, col: PALETTE.dirtRut },
       { lat: TRACK_HALF_WIDTH, yOff: 0.0, col: PALETTE.dirtMain },
-      { lat: VERGE_HALF_WIDTH, yOff: -0.16, col: PALETTE.verge },
-      { lat: VERGE_HALF_WIDTH + 1.6, yOff: -0.42, col: new THREE.Color(PALETTE.ground) },
+      { lat: VERGE_HALF_WIDTH, yOff: -0.12, col: PALETTE.verge },
+      { lat: TREE_LINE_HALF_WIDTH + 2.2, yOff: -0.46, col: new THREE.Color(PALETTE.ground) },
     ];
 
     const samples = this.track.samples;
@@ -380,9 +381,9 @@ export class RallyScene {
       c.height = 96;
       const ctx = c.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = '#f7f2e8';
+        ctx.fillStyle = '#fffdf6';
         ctx.fillRect(0, 0, 256, 96);
-        ctx.fillStyle = '#d97d6c';
+        ctx.fillStyle = '#e23b32';
         for (let i = 0; i < 3; i++) {
           const x = 24 + i * 76;
           ctx.beginPath();
@@ -410,8 +411,8 @@ export class RallyScene {
       return tex;
     };
 
-    const matRight = new THREE.MeshLambertMaterial({ map: makeChevronTex(true) });
-    const matLeft = new THREE.MeshLambertMaterial({ map: makeChevronTex(false) });
+    const matRight = new THREE.MeshBasicMaterial({ map: makeChevronTex(true) });
+    const matLeft = new THREE.MeshBasicMaterial({ map: makeChevronTex(false) });
     const postMat = new THREE.MeshLambertMaterial({ color: PALETTE.gantryWood });
 
     const placements: { u: number; side: -1 | 1; right: boolean }[] = [
@@ -430,18 +431,78 @@ export class RallyScene {
     for (const p of placements) {
       const s = this.track.sampleAtU(p.u);
       const g = new THREE.Group();
-      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.9, 0.18), postMat);
-      postL.position.set(-1.3, 0.95, 0);
-      const postR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.9, 0.18), postMat);
-      postR.position.set(1.3, 0.95, 0);
-      const board = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.25, 0.14), p.right ? matRight : matLeft);
-      board.position.y = 1.6;
+      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.3, 0.22), postMat);
+      postL.position.set(-1.85, 1.65, 0);
+      const postR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.3, 0.22), postMat);
+      postR.position.set(1.85, 1.65, 0);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.05, 0.16), p.right ? matRight : matLeft);
+      board.position.y = 2.85;
       g.add(postL, postR, board);
 
-      const lat = TRACK_HALF_WIDTH + 2.4;
+      const lat = TRACK_HALF_WIDTH + 3.3;
       g.position.set(s.x + s.rx * p.side * lat, s.y, s.z + s.rz * p.side * lat);
       g.rotation.y = Math.atan2(-s.tx, -s.tz) + (p.side < 0 ? -0.25 : 0.25);
       this.scene.add(g);
+    }
+  }
+
+  private buildBrakingBoards(): void {
+    // 100 m and 50 m braking marker boards on the approach to the heavy braking corners.
+    const corners: { name: string; u: number }[] = [
+      { name: 'Rettifilo', u: 0.135 },
+      { name: 'Roggia', u: 0.34 },
+      { name: 'Lesmo 1', u: 0.425 },
+      { name: 'Ascari', u: 0.65 },
+      { name: 'Parabolica', u: 0.855 },
+    ];
+    const makeTex = (label: string, bg: string) => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 160;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 128, 160);
+        ctx.strokeStyle = '#2c333a';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(6, 6, 116, 148);
+        ctx.fillStyle = '#1d242b';
+        ctx.font = 'bold 62px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 64, 78);
+        ctx.font = 'bold 22px sans-serif';
+        ctx.fillText('m', 64, 124);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const mats: Record<string, THREE.MeshBasicMaterial> = {
+      '100': new THREE.MeshBasicMaterial({ map: makeTex('100', '#fff6d8') }),
+      '50': new THREE.MeshBasicMaterial({ map: makeTex('50', '#ffd27a') }),
+    };
+    const postMat = new THREE.MeshLambertMaterial({ color: PALETTE.gantryWood });
+    const len = this.track.totalLength;
+
+    for (const corner of corners) {
+      for (const dist of [100, 50]) {
+        const u = corner.u - dist / len;
+        const s = this.track.sampleAtU(u);
+        for (const side of [-1, 1] as const) {
+          const g = new THREE.Group();
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.5, 0.16), postMat);
+          post.position.y = 1.25;
+          const board = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.05, 0.12), mats[String(dist)]);
+          board.position.y = 2.45;
+          g.add(post, board);
+          const lat = side * (TRACK_HALF_WIDTH + 1.15);
+          g.position.set(s.x + s.rx * lat, s.y, s.z + s.rz * lat);
+          g.rotation.y = Math.atan2(-s.tx, -s.tz);
+          g.userData.brakingBoard = dist;
+          this.scene.add(g);
+        }
+      }
     }
   }
 
@@ -967,8 +1028,8 @@ export class RallyScene {
 
 
   private buildChicaneBarriers(): void {
-    const baleMat = new THREE.MeshLambertMaterial({ color: 0xe2d3a2 });
-    const baleBand = new THREE.MeshLambertMaterial({ color: 0xcbb98a });
+    const baleMat = new THREE.MeshLambertMaterial({ color: 0xe0b84a });
+    const baleBand = new THREE.MeshLambertMaterial({ color: 0xc45c45 });
     const timberMat = new THREE.MeshLambertMaterial({ color: 0xc4a484 });
     const stripeMat = new THREE.MeshLambertMaterial({ color: 0xd97d6c });
     const baleGeo = new THREE.CylinderGeometry(1.05, 1.05, 1.15, 10);
@@ -1165,17 +1226,17 @@ export class RallyScene {
 
     if (this.cameraMode === 'chase') {
       // Responsive Colin McRae chase camera: looks slightly ahead, gently rises during jumps
-      const dist = 8.4 + Math.min(1.6, car.speedKmh / 140);
-      const height = 3.55 + (car.airborne ? 0.55 : 0);
+      const dist = 9.1 + Math.min(1.8, car.speedKmh / 130);
+      const height = 4.55 + (car.airborne ? 0.55 : 0);
       const desiredPos = new THREE.Vector3(
         car.x - fx * dist,
         car.y + height,
         car.z - fz * dist
       );
       const desiredLook = new THREE.Vector3(
-        car.x + fx * 7.5,
-        car.y + 1.15,
-        car.z + fz * 7.5
+        car.x + fx * 18,
+        car.y + 1.55,
+        car.z + fz * 18
       );
       if (!this.camInit) {
         this.camPos.copy(desiredPos);

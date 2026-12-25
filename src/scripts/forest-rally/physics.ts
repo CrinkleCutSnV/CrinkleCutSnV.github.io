@@ -94,7 +94,7 @@ const HANDBRAKE_DRAG = 11.5;     // slows slightly while kicking tail out
 const GRAVITY = 21.5;            // slightly crisp arcade gravity so jumps feel punchy
 const AERO_DRAG = 0.0046; // lowered so the higher top speed is actually reachable
 const ROLLING_DRAG = 1.6;
-const VERGE_EXTRA_DRAG = 16.5; // rough gravel/grass scrub: going off costs real speed
+const VERGE_EXTRA_DRAG = 10.2; // grassy runoff scrubs speed without killing momentum
 const CAR_RADIUS = 1.15;
 
 export const OUT_LAP_START_U = 0.805;
@@ -134,7 +134,7 @@ const CAR_TUNES: Record<CarKind, CarTune> = {
     steerGain: 2.75,     // nimbler turn-in
     turnIn: 1.22,
     powerSteerCut: 0.34, // flooring it mid-corner pushes the driven front wheels wide
-    liftYawBoost: 0.6,  // lifting mid-corner tucks the nose in briskly
+    liftYawBoost: 0.05, // lifting mid-corner tucks the nose in, cheeky but controllable
     hbYaw: 2.75,         // light rear whips round on the handbrake
     hbKick: 6.2,
   },
@@ -349,8 +349,10 @@ export function stepPhysics(
 
     // Lateral grip in m/s^2. Flat out unloads the fronts and spins the rears, so
     // cornering grip drops; lifting or a light brake loads the front and helps turn-in.
-    let latGrip = offRoad ? 7.4 : 11.6;
-    latGrip *= 1.30 - 0.64 * input.throttle;
+    // Baseline gravel grip is ~18% higher than the previous tune so the car feels planted,
+    // but full throttle still unloads the fronts enough that long corners push wide.
+    let latGrip = offRoad ? 8.6 : 13.7;
+    latGrip *= 1.36 - 0.74 * input.throttle;
     if (input.brake > 0.04 && input.brake <= 0.55) latGrip *= 1.06 + 0.16 * input.brake;
     else if (input.brake > 0.55) latGrip *= 0.9;
     if (input.handbrake) latGrip *= 0.62;
@@ -366,7 +368,7 @@ export function stepPhysics(
       desiredYaw *= 1 - tune.powerSteerCut * input.throttle;
       if (input.throttle < 0.35 && input.brake < 0.2) desiredYaw *= 1 + tune.liftYawBoost * (1 - input.throttle / 0.35);
     }
-    let yawAllowance = input.handbrake ? tune.hbYaw : 1.12;
+    let yawAllowance = input.handbrake ? tune.hbYaw : (isHatch ? 1.12 : 1.02);
     // Lift-off oversteer can exceed the normal grip-limited yaw so the light rear steps out.
     if (isHatch && cornering && !input.handbrake && input.throttle < 0.35 && input.brake < 0.2) {
       yawAllowance *= 1 + tune.liftYawBoost * (1 - input.throttle / 0.35);
@@ -403,7 +405,7 @@ export function stepPhysics(
       // Driven front tyres scrub sideways grip when pulling hard: the nose runs wide.
       if (input.throttle > 0.8 && absSpeed > 9) slipDamp *= 0.78;
       // Lift-off: weight moves forward, the light rear goes light and steps out.
-      if (input.throttle < 0.3 && Math.abs(input.steer) > 0.15 && absSpeed > 9) slipDamp *= 0.62;
+      if (input.throttle < 0.3 && Math.abs(input.steer) > 0.15 && absSpeed > 9) slipDamp *= 0.96;
     }
 
     const damped = vLat * Math.exp(-slipDamp * clampedDt);
@@ -453,20 +455,34 @@ export function stepPhysics(
       car.z += hit.nz * hit.overlap;
       const into = car.vx * hit.nx + car.vz * hit.nz;
       if (into < 0) {
-        car.vx -= hit.nx * into * 1.35;
-        car.vz -= hit.nz * into * 1.35;
         const impact = Math.min(1, Math.abs(into) / 18);
-        car.vx *= 0.78;
-        car.vz *= 0.78;
-        car.yawRate *= 0.55;
-        car.justHit = Math.max(car.justHit, 0.35 + impact * 0.65);
+        if (hit.obstacle.kind === 'bale') {
+          // Forgiving hay bales: scrub the closing speed, then ease the car back out.
+          // Little bounce, so the car is not trapped between bales.
+          car.vx -= hit.nx * into * 1.02;
+          car.vz -= hit.nz * into * 1.02;
+          car.vx *= 0.9;
+          car.vz *= 0.9;
+          car.yawRate *= 0.72;
+          car.vx += hit.nx * (1.8 + impact * 1.4);
+          car.vz += hit.nz * (1.8 + impact * 1.4);
+          car.justHit = Math.max(car.justHit, 0.22 + impact * 0.4);
+        } else {
+          car.vx -= hit.nx * into * 1.35;
+          car.vz -= hit.nz * into * 1.35;
+          car.vx *= 0.78;
+          car.vz *= 0.78;
+          car.yawRate *= 0.55;
+          car.justHit = Math.max(car.justHit, 0.35 + impact * 0.65);
+        }
         // Never leave the car jammed against a bale or trunk: nudge it back toward the road.
         const spd = Math.hypot(car.vx, car.vz);
-        if (spd < 4) {
+        if (spd < 5.5) {
           const surfNow = track.querySurface(car.x, car.z, car.surface.sampleIdx);
           const inward = -Math.sign(surfNow.signedLat || 1);
-          car.vx += surfNow.rx * inward * 2.4;
-          car.vz += surfNow.rz * inward * 2.4;
+          const push = hit.obstacle.kind === 'bale' ? 3.2 : 2.4;
+          car.vx += surfNow.rx * inward * push;
+          car.vz += surfNow.rz * inward * push;
         }
       }
     }

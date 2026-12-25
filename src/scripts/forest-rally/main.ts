@@ -1,7 +1,7 @@
 // Forest Rally main loop: connects Three.js pastel forest scene, Colin McRae gravel physics,
 // dual-thumb portrait controls, Web Audio synth, Monza mini-map, pace notes, and test hook.
 
-import { RallyTrack, type PaceNote } from './track';
+import { RallyTrack, TRACK_HALF_WIDTH, type PaceNote } from './track';
 import {
   BEST_LAP_KEY,
   createInitialCar,
@@ -296,7 +296,7 @@ export function initForestRally(root: HTMLElement): void {
     }
 
     // Pace note
-    const note = track.activePaceNote(car.surface.u);
+    const note = track.activePaceNote(car.surface.u, car.speed);
     if (note.code !== lastPaceCode) {
       lastPaceCode = note.code;
       paceIcon.innerHTML = paceArrowSvg(note.dir);
@@ -359,7 +359,7 @@ export function initForestRally(root: HTMLElement): void {
     getTrackInfo: () => ({
       totalLength: track.totalLength,
       sampleCount: track.samples.length,
-      roadHalfWidth: 5.9,
+      roadHalfWidth: TRACK_HALF_WIDTH,
       jumps: track.jumps,
       apexes: track.apexes,
       obstacleCount: track.obstacles.length,

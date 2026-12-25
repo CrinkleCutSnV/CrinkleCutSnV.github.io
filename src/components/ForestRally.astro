@@ -252,33 +252,38 @@
 
   /* Colin McRae Pace Note Card */
   .fr-pace {
+    position: absolute;
+    top: 78px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 6px;
-    background: rgba(247, 242, 232, 0.92);
+    gap: 8px;
+    background: rgba(255, 252, 244, 0.96);
     backdrop-filter: blur(4px);
-    border: 2px solid #d97d6c;
-    border-radius: 12px;
-    padding: 5px 9px;
-    color: #36414d;
-    max-width: 185px;
-    box-shadow: 0 3px 8px rgba(54, 65, 77, 0.12);
+    border: 3px solid #d97d6c;
+    border-radius: 16px;
+    padding: 7px 12px 7px 8px;
+    color: #1d242b;
+    max-width: 230px;
+    box-shadow: 0 4px 14px rgba(29, 36, 43, 0.22);
+    z-index: 5;
   }
 
   .fr-pace[data-sev="1"],
   .fr-pace[data-sev="2"] {
-    border-color: #d96b5c;
-    background: rgba(252, 234, 229, 0.94);
+    border-color: #c4332a;
+    background: rgba(255, 226, 220, 0.97);
   }
   .fr-pace[data-sev="3"],
   .fr-pace[data-sev="4"] {
-    border-color: #e2a85f;
-    background: rgba(253, 245, 228, 0.94);
+    border-color: #d4891a;
+    background: rgba(255, 236, 196, 0.97);
   }
   .fr-pace[data-sev="5"],
   .fr-pace[data-sev="6"] {
-    border-color: #7ca382;
-    background: rgba(235, 245, 236, 0.94);
+    border-color: #2f8a4a;
+    background: rgba(220, 244, 224, 0.97);
   }
   .fr-pace[data-dir="jump"] {
     border-color: #d9824c;
@@ -286,17 +291,17 @@
   }
 
   .fr-pace-icon {
-    flex: 0 0 26px;
-    width: 26px;
-    height: 26px;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
     display: grid;
     place-items: center;
     color: #36414d;
   }
 
   .fr-pace-icon :global(svg) {
-    width: 24px;
-    height: 24px;
+    width: 40px;
+    height: 40px;
   }
 
   .fr-pace-text {
@@ -306,19 +311,19 @@
   }
 
   .fr-pace-code {
-    font-size: 0.85rem;
+    font-size: 1.15rem;
     font-weight: 900;
     line-height: 1.05;
     letter-spacing: 0.02em;
   }
 
   .fr-pace-label {
-    font-size: 0.65rem;
-    font-weight: 700;
-    color: #556270;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #24303a;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   /* Monza Mini-map */
@@ -703,17 +708,18 @@
     }
 
     .fr-pace {
-      max-width: 152px;
-      padding: 4px 7px;
-      gap: 4px;
+      top: 74px;
+      max-width: 210px;
+      padding: 6px 10px 6px 7px;
+      gap: 6px;
     }
 
     .fr-pace-code {
-      font-size: 0.78rem;
+      font-size: 1.05rem;
     }
 
     .fr-pace-label {
-      font-size: 0.6rem;
+      font-size: 0.68rem;
     }
 
     .fr-map-wrap {

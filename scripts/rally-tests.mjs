@@ -222,7 +222,7 @@ try {
       rettMod: drive(0.06, 0.185, 42, 'modulated'),
     };
   });
-  check(driveRes.roadHalfWidth <= 6.2, `dirt road narrowed to a forest stage width (half-width ${driveRes.roadHalfWidth} m)`);
+  check(driveRes.roadHalfWidth >= 6.5 && driveRes.roadHalfWidth <= 7.0, `dirt road is the wider rally-stage sweet spot, about 13.5 m (half-width ${driveRes.roadHalfWidth} m)`);
   check(driveRes.obstacles >= 20 && driveRes.trees >= 400, `chicane bales/timber and dense edge trees are placed (${driveRes.obstacles} barriers, ${driveRes.trees} trunks)`);
   check(driveRes.cgFlat.off, `flat out through Curva Grande washes wide off the road (max lateral ${driveRes.cgFlat.maxLat.toFixed(1)} m)`);
   check(driveRes.paraFlat.off, `flat out through Parabolica washes wide off the road (max lateral ${driveRes.paraFlat.maxLat.toFixed(1)} m)`);
@@ -230,6 +230,58 @@ try {
   check(!driveRes.paraMod.off && !driveRes.paraMod.hit, `modulating throttle/braking gets cleanly round Parabolica (max lateral ${driveRes.paraMod.maxLat.toFixed(1)} m)`);
   check(driveRes.rettStraight.off || driveRes.rettStraight.hit, `driving straight through Rettifilo hits the barrier or leaves the road (max lateral ${driveRes.rettStraight.maxLat.toFixed(1)} m)`);
   check(!driveRes.rettMod.off && !driveRes.rettMod.hit, `braking and steering threads Rettifilo (max lateral ${driveRes.rettMod.maxLat.toFixed(1)} m)`);
+
+
+  const sight = await page.evaluate(() => {
+    const api = window.__forestRally;
+    const info = api.getTrackInfo();
+    api.teleportToU(0.035, 42);
+    api.stepMany(2, 1/60, { throttle: 0.6, brake: 0, steer: 0, handbrake: false });
+    const early = document.querySelector('[data-fr-pace-label]')?.textContent || '';
+    api.teleportToU(0.0, 4);
+    api.stepMany(2, 1/60, { throttle: 0, brake: 0, steer: 0, handbrake: false });
+    const slow = document.querySelector('[data-fr-pace-label]')?.textContent || '';
+    const card = document.querySelector('[data-fr-pace]');
+    const rect = card ? card.getBoundingClientRect() : null;
+    const stage = document.querySelector('.fr-stage')?.getBoundingClientRect();
+    return {
+      apexes: (info.apexes || []).map((a) => a.name),
+      early,
+      slow,
+      sev: card?.getAttribute('data-sev') || '',
+      centre: rect && stage ? Math.abs((rect.left + rect.right) / 2 - (stage.left + stage.right) / 2) : 999,
+      top: rect ? rect.top - (stage ? stage.top : 0) : 999,
+    };
+  });
+  check(sight.apexes.includes('Lesmo 1') && sight.apexes.includes('Lesmo 2') && sight.apexes.includes('Rettifilo') && sight.apexes.includes('Roggia') && sight.apexes.includes('Ascari'), 'inside apex bales cover Rettifilo, Roggia, Lesmo 1, Lesmo 2 and Ascari (' + sight.apexes.join(', ') + ')');
+  check(/Rettifilo/.test(sight.early), 'fast approach calls the Rettifilo pace note early (' + sight.early + ')');
+  check(sight.centre < 28 && sight.top < 160, 'pace-note callout sits near the top centre (offset ' + sight.centre.toFixed(0) + ' px, top ' + sight.top.toFixed(0) + ' px)');
+
+
+  await page.evaluate(() => { try { localStorage.removeItem('crinklecut.forestRally.bestGhost'); } catch {} });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => Boolean(window.__forestRally), { timeout: 10000 });
+  await page.evaluate(() => {
+    const api = window.__forestRally;
+    api.skipCountdown();
+    api.teleportToU(0.055, 20);
+    api.stepMany(10, 1 / 60, { throttle: 0.45, brake: 0, steer: 0, handbrake: false });
+    api.setOverride(null);
+    api.renderNow();
+  });
+  await page.waitForTimeout(120);
+  await page.screenshot({ timeout: 90000, path: OUT + '/rally-phone-sightline.png' });
+
+  await page.evaluate(() => {
+    const api = window.__forestRally;
+    api.teleportToU(0.225, 24);
+    api.setTestPad('left', 0, -0.45);
+    api.setTestPad('right', 0.42, 0);
+    api.stepMany(36, 1 / 60);
+    api.renderNow();
+  });
+  await page.waitForTimeout(120);
+  await page.screenshot({ timeout: 90000, path: OUT + '/rally-phone-corner.png' });
 
   // Chicane screenshot: approach Rettifilo with apex bales and close trees
   await page.evaluate(() => {
