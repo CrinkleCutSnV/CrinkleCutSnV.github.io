@@ -15,6 +15,8 @@
         </div>
         <div class="fr-timer" data-fr-timer>0:00.00</div>
         <div class="fr-best" data-fr-best>Best --:--.--</div>
+        <div class="fr-delta" data-fr-delta hidden></div>
+        <div class="fr-outlap" data-fr-outlap>OUT LAP</div>
       </div>
 
       <div class="fr-pace" data-fr-pace data-sev="1" data-dir="chicane-rl" aria-live="polite">
@@ -51,6 +53,7 @@
       <div class="fr-actions">
         <button type="button" class="fr-btn" data-fr-cam>Chase</button>
         <button type="button" class="fr-btn" data-fr-mute aria-pressed="true">Sound</button>
+        <button type="button" class="fr-btn" data-fr-ghost hidden aria-pressed="true">Ghost</button>
         <button type="button" class="fr-btn" data-fr-reset>Reset</button>
       </div>
     </div>
@@ -194,6 +197,27 @@
     font-weight: 900;
     line-height: 1.15;
   }
+
+  .fr-delta {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    font-weight: 900;
+    color: #5c6b78;
+  }
+  .fr-delta.is-ahead { color: #3f7d55; }
+  .fr-delta.is-behind { color: #b85a4c; }
+  .fr-outlap {
+    display: inline-block;
+    margin-top: 2px;
+    font-size: 0.62rem;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    color: #36414d;
+    background: #f3df9e;
+    border-radius: 99px;
+    padding: 1px 6px;
+  }
+  .fr-outlap[hidden] { display: none; }
 
   .fr-best {
     font-variant-numeric: tabular-nums;

@@ -5,7 +5,6 @@
 import {
   FOREST_WALL_HALF_WIDTH,
   RallyTrack,
-  TRACK_HALF_WIDTH,
   type SurfaceQuery,
 } from './track';
 
@@ -43,6 +42,7 @@ export interface CarState {
   handbraking: boolean;
   dustIntensity: number; // 0..1
   justLanded: number;    // >0 impulse strength on touchdown frame
+  justHit: number;       // >0 impact strength when hitting bales, timber or trees
   surface: SurfaceQuery;
 }
 
@@ -57,6 +57,8 @@ export interface RaceState {
   lastU: number;
   justFinishedLap: boolean;
   justBeatBest: boolean;
+  outLap: boolean;
+  justStartedLap: boolean;
   medal: 'gold' | 'silver' | 'bronze' | null;
 }
 
@@ -84,17 +86,20 @@ export function formatLapTime(sec: number): string {
 }
 
 // Rally car tuning constants (arcade-sim gravel feel)
-const MAX_FORWARD_SPEED = 49.0;  // ~176 km/h top speed on long straights
+const MAX_FORWARD_SPEED = 58.0;  // ~209 km/h top speed on long straights (~18% up)
 const MAX_REVERSE_SPEED = 13.0;  // ~47 km/h reverse
-const ENGINE_ACCEL = 23.5;       // snappy low-end rally turbo punch
+const ENGINE_ACCEL = 27.8;       // snappy low-end rally turbo punch, scaled with the higher top speed
 const BRAKE_DECEL = 36.0;
 const HANDBRAKE_DRAG = 11.5;     // slows slightly while kicking tail out
 const GRAVITY = 21.5;            // slightly crisp arcade gravity so jumps feel punchy
-const AERO_DRAG = 0.0085;
+const AERO_DRAG = 0.0046; // lowered so the higher top speed is actually reachable
 const ROLLING_DRAG = 1.6;
-const VERGE_EXTRA_DRAG = 6.2;
+const VERGE_EXTRA_DRAG = 16.5; // rough gravel/grass scrub: going off costs real speed
+const CAR_RADIUS = 1.15;
 
-export function createInitialCar(track: RallyTrack, startU = 0.985): CarState {
+export const OUT_LAP_START_U = 0.805;
+
+export function createInitialCar(track: RallyTrack, startU = OUT_LAP_START_U): CarState {
   const s = track.sampleAtU(startU);
   // Facing tangent (tx, tz): forward = (-sin(yaw), -cos(yaw)) => yaw = atan2(-tx, -tz)
   const yaw = Math.atan2(-s.tx, -s.tz);
@@ -126,6 +131,7 @@ export function createInitialCar(track: RallyTrack, startU = 0.985): CarState {
     handbraking: false,
     dustIntensity: 0,
     justLanded: 0,
+    justHit: 0,
     surface,
   };
 }
@@ -139,9 +145,11 @@ export function createInitialRace(savedBest: number | null): RaceState {
     lastLapTime: null,
     bestLapTime: savedBest,
     checkpointsPassed: 0,
-    lastU: 0.985,
+    lastU: 0.805,
     justFinishedLap: false,
     justBeatBest: false,
+    outLap: true,
+    justStartedLap: false,
     medal: savedBest !== null ? medalForLap(savedBest) : null,
   };
 }
@@ -181,8 +189,10 @@ export function stepPhysics(
 ): void {
   const clampedDt = Math.min(dt, 0.05);
   car.justLanded = 0;
+  car.justHit = 0;
   race.justFinishedLap = false;
   race.justBeatBest = false;
+  race.justStartedLap = false;
 
   // Countdown phase
   if (race.phase === 'countdown') {
@@ -197,7 +207,7 @@ export function stepPhysics(
     return;
   }
 
-  race.lapTime += clampedDt;
+  if (!race.outLap) race.lapTime += clampedDt;
 
   // Smooth steering visual & response
   car.steerAngle += (input.steer - car.steerAngle) * Math.min(1, clampedDt * 12);
@@ -252,7 +262,7 @@ export function stepPhysics(
     const drag =
       ROLLING_DRAG * Math.sign(vFwd) * Math.min(1, Math.abs(vFwd) * 0.5) +
       AERO_DRAG * vFwd * Math.abs(vFwd) +
-      (offRoad ? (onVerge ? VERGE_EXTRA_DRAG * 0.65 : VERGE_EXTRA_DRAG) * Math.sign(vFwd) * Math.min(1, Math.abs(vFwd) / 8) : 0);
+      (offRoad ? (onVerge ? VERGE_EXTRA_DRAG * 0.75 : VERGE_EXTRA_DRAG * 1.15) * Math.sign(vFwd) * Math.min(1, Math.abs(vFwd) / 7) : 0);
 
     // Subtle gravity effect on slopes
     const alignTrack = fx * prevSurface.tx + fz * prevSurface.tz;
@@ -261,19 +271,29 @@ export function stepPhysics(
     vFwd += (accel - drag + slopeAccel) * clampedDt;
     vFwd = Math.max(-MAX_REVERSE_SPEED, Math.min(MAX_FORWARD_SPEED, vFwd));
 
-    // --- Steering & Gravel Drift Physics (Colin McRae style) ---
+    // --- Steering & speed-limited gravel grip (Colin McRae style) ---
     const absSpeed = Math.abs(vFwd);
-    const speedFactor = Math.min(1, absSpeed / 7.5);
+    const speedFactor = Math.min(1, absSpeed / 6.2);
     const reverseSign = vFwd >= -0.2 ? 1 : -1;
 
-    // Steering authority tapers gently at high speed so straights feel steady,
-    // while handbrake boosts yaw rotation so the tail kicks out cleanly!
-    const highSpeedTaper = 1 - Math.min(0.38, (absSpeed / MAX_FORWARD_SPEED) * 0.42);
-    const handbrakeYawBoost = input.handbrake ? 1.55 : 1.0;
-    const targetYawRate = -input.steer * 2.55 * speedFactor * highSpeedTaper * handbrakeYawBoost * reverseSign;
+    // Lateral grip in m/s^2. Flat out unloads the fronts and spins the rears, so
+    // cornering grip drops; lifting or a light brake loads the front and helps turn-in.
+    let latGrip = offRoad ? 7.4 : 11.6;
+    latGrip *= 1.30 - 0.64 * input.throttle;
+    if (input.brake > 0.04 && input.brake <= 0.55) latGrip *= 1.06 + 0.16 * input.brake;
+    else if (input.brake > 0.55) latGrip *= 0.9;
+    if (input.handbrake) latGrip *= 0.62;
 
-    // Responsive yaw inertia (faster snap when handbraking)
-    const yawLerp = input.handbrake ? 11.0 : 8.5;
+    // Fastest the car can change direction: a_lat / v. At flat-out speed this
+    // radius is wider than Curva Grande, the Lesmos and Parabolica.
+    const gripYaw = latGrip / Math.max(absSpeed, 5.2);
+    const steerMag = Math.min(1, Math.abs(input.steer));
+    let desiredYaw = steerMag * 2.45 * speedFactor;
+    const yawAllowance = input.handbrake ? 2.15 : 1.12;
+    desiredYaw = Math.min(desiredYaw, gripYaw * yawAllowance + (input.handbrake ? 0.55 : 0.08));
+    const targetYawRate = -Math.sign(input.steer || 0) * desiredYaw * reverseSign;
+
+    const yawLerp = input.handbrake ? 10.5 : 8.2;
     car.yawRate += (targetYawRate - car.yawRate) * Math.min(1, clampedDt * yawLerp);
     car.yaw += car.yawRate * clampedDt;
 
@@ -291,19 +311,26 @@ export function stepPhysics(
     vFwd = worldVx * nFx + worldVz * nFz;
     vLat = worldVx * nRx + worldVz * nRz;
 
-    // Lateral gravel grip: lower when handbraking so the rear slides out wide,
-    // and slightly looser on gravel than tarmac for satisfying Colin McRae counter-steer!
-    const lateralGrip = input.handbrake
-      ? 1.55
-      : offRoad
-        ? 4.2
-        : 5.4;
+    // Tyres cancel sideways slip, but only up to the available lateral grip.
+    // Full throttle while sliding lets the tail keep moving (power oversteer / wider arc);
+    // lifting lets the nose tuck back in.
+    let slipDamp = input.handbrake ? 1.35 : offRoad ? 3.2 : 4.4;
+    const sliding = Math.abs(vLat) > 1.1;
+    if (input.throttle > 0.82 && sliding && absSpeed > 10 && !input.handbrake) slipDamp *= 0.52;
+    if (input.throttle < 0.55 && !input.handbrake) slipDamp *= 1.28;
 
-    vLat *= Math.exp(-lateralGrip * clampedDt);
+    const damped = vLat * Math.exp(-slipDamp * clampedDt);
+    let dLat = damped - vLat;
+    const maxLatStep = latGrip * clampedDt;
+    if (Math.abs(dLat) > maxLatStep) dLat = Math.sign(dLat) * maxLatStep;
+    vLat += dLat;
 
-    // Slight counter-steer / throttle-drift kick when handbraking + steering
     if (input.handbrake && absSpeed > 6 && Math.abs(input.steer) > 0.1) {
       vLat += input.steer * 3.8 * clampedDt;
+    }
+    // Power oversteer: flat throttle plus steering pushes the rear outward.
+    if (input.throttle > 0.85 && Math.abs(input.steer) > 0.15 && absSpeed > 16 && !input.handbrake) {
+      vLat += Math.sign(input.steer) * 2.4 * input.throttle * clampedDt;
     }
 
     car.vx = vFwd * nFx + vLat * nRx;
@@ -324,6 +351,33 @@ export function stepPhysics(
   // Query new track surface
   const surf = track.querySurface(car.x, car.z, prevSurface.sampleIdx);
   car.surface = surf;
+
+  // Solid hay bales, timber chicane markers and tree trunks: thud, slow down, bounce back.
+  {
+    const hit = track.hitObstacle(car.x, car.z, CAR_RADIUS);
+    if (hit) {
+      car.x += hit.nx * hit.overlap;
+      car.z += hit.nz * hit.overlap;
+      const into = car.vx * hit.nx + car.vz * hit.nz;
+      if (into < 0) {
+        car.vx -= hit.nx * into * 1.35;
+        car.vz -= hit.nz * into * 1.35;
+        const impact = Math.min(1, Math.abs(into) / 18);
+        car.vx *= 0.78;
+        car.vz *= 0.78;
+        car.yawRate *= 0.55;
+        car.justHit = Math.max(car.justHit, 0.35 + impact * 0.65);
+        // Never leave the car jammed against a bale or trunk: nudge it back toward the road.
+        const spd = Math.hypot(car.vx, car.vz);
+        if (spd < 4) {
+          const surfNow = track.querySurface(car.x, car.z, car.surface.sampleIdx);
+          const inward = -Math.sign(surfNow.signedLat || 1);
+          car.vx += surfNow.rx * inward * 2.4;
+          car.vz += surfNow.rz * inward * 2.4;
+        }
+      }
+    }
+  }
 
   // Soft outer forest boundary so you can never drive off into the void or get stuck
   if (surf.absLat > FOREST_WALL_HALF_WIDTH) {
@@ -355,12 +409,13 @@ export function stepPhysics(
     // Launch airborne if going fast over a crest whose slope drops away faster than gravity!
     const crestDrop = car.vy - predictedVy;
     if (
-      car.vy > 2.2 &&
-      (crestDrop > 1.6 || (prevSurface.jumpFactor > 0.45 && surf.slopeY < prevSurface.slopeY - 0.04))
+      car.vy > 1.15 &&
+      (crestDrop > 0.85 || (prevSurface.jumpFactor > 0.4 && surf.slopeY < prevSurface.slopeY - 0.025))
     ) {
       car.airborne = true;
       car.airTime = 0;
-      car.vy = Math.max(car.vy, 3.2) + Math.min(2.2, Math.abs(alongSpeed) * 0.055);
+      // Smaller crests: a brief rally hop, not a flight over the trees.
+      car.vy = Math.min(4.6, Math.max(car.vy, 1.7) + Math.min(1.1, Math.abs(alongSpeed) * 0.022));
       car.y += car.vy * clampedDt;
     } else {
       car.y = newGroundY;
@@ -424,7 +479,7 @@ export function stepPhysics(
     car.gear = 0; // Reverse
     car.rpm = 1800 + (kmh / 45) * 4200;
   } else {
-    const gearMax = [0, 42, 76, 112, 146, 185];
+    const gearMax = [0, 50, 90, 132, 172, 218];
     let g = 1;
     while (g < 5 && kmh > gearMax[g]) g++;
     car.gear = g;
@@ -450,8 +505,19 @@ export function stepPhysics(
   const quad = Math.floor(u * 4) % 4;
   race.checkpointsPassed |= 1 << quad;
 
+  // Out lap: crossing the gantry starts Lap 1 cleanly at 0:00.00.
+  if (race.outLap && race.lastU > 0.85 && u < 0.15) {
+    race.outLap = false;
+    race.justStartedLap = true;
+    race.lap = 1;
+    race.lapTime = 0;
+    race.checkpointsPassed = 1;
+    race.lastU = u;
+    return;
+  }
+
   // Detect crossing start/finish line forward (from u > 0.85 to u < 0.15)
-  if (race.lastU > 0.85 && u < 0.15 && race.checkpointsPassed === 0b1111) {
+  if (!race.outLap && race.lastU > 0.85 && u < 0.15 && race.checkpointsPassed === 0b1111) {
     const completed = race.lapTime;
     race.lastLapTime = completed;
     race.justFinishedLap = true;

@@ -55,9 +55,31 @@ export interface SurfaceQuery {
   sampleIdx: number;
 }
 
-export const TRACK_HALF_WIDTH = 8.5; // 17 m wide dirt rally road
-export const VERGE_HALF_WIDTH = 13.5; // forgiving sandy/grassy verge
-export const FOREST_WALL_HALF_WIDTH = 18.5; // soft outer forest boundary
+
+export interface Obstacle {
+  x: number;
+  z: number;
+  y: number;
+  radius: number;
+  kind: 'bale' | 'timber' | 'tree';
+}
+
+export interface ChicaneApex {
+  name: string;
+  u: number;
+  /** +1 = right turn (inside is the right/+lat side), -1 = left turn */
+  turn: 1 | -1;
+}
+
+/** Lateral offset of a point from the local centreline, + = right of travel. */
+function latOf(s: TrackSample, x: number, z: number): number {
+  return (x - s.x) * s.rx + (z - s.z) * s.rz;
+}
+
+export const TRACK_HALF_WIDTH = 5.9; // 11.8 m wide forest rally stage (~69% of the old F1-style width)
+export const VERGE_HALF_WIDTH = 7.7; // narrow ~1.8 m dusty verge
+export const TREE_LINE_HALF_WIDTH = 8.4; // solid tree trunks start here
+export const FOREST_WALL_HALF_WIDTH = 9.4; // car centre can't pass the tree line
 
 // Clockwise Monza F1 silhouette in (x, z) where +x is East and -z is North.
 // Start/Finish straight runs South->North along the West side (x = -120).
@@ -68,7 +90,7 @@ const MONZA_CONTROL_POINTS: Vec2[] = [
   { x: -120, z: 15 },
   { x: -120, z: -42 },
 
-  // Rettifilo Chicane (tight Right then Left)
+  // Rettifilo Chicane (tight Right then Left) — pushed further sideways so the offset beats the narrower road
   { x: -102, z: -64 },
   { x: -92, z: -84 },
   { x: -106, z: -108 },
@@ -79,7 +101,7 @@ const MONZA_CONTROL_POINTS: Vec2[] = [
   { x: -12, z: -234 },
   { x: 46, z: -238 },
 
-  // Variante della Roggia (Left then Right chicane)
+  // Variante della Roggia (Left then Right chicane) — pushed further sideways
   { x: 82, z: -238 },
   { x: 102, z: -255 },
   { x: 128, z: -235 },
@@ -97,7 +119,7 @@ const MONZA_CONTROL_POINTS: Vec2[] = [
   { x: 106, z: -32 },
   { x: 82, z: 16 },
 
-  // Variante Ascari (fast Left - Right - Left)
+  // Variante Ascari (Left - Right - Left) — pushed further sideways
   { x: 68, z: 48 },
   { x: 92, z: 76 },
   { x: 64, z: 106 },
@@ -119,17 +141,17 @@ export const JUMPS: JumpDef[] = [
   {
     id: 'serraglio-crest',
     name: 'Serraglio Crest',
-    u: 0.565,
-    halfSpan: 0.017,
-    height: 2.9,
+    u: 0.612,
+    halfSpan: 0.012,
+    height: 1.4, // ~48% of the old 2.9 m ramp: a punchy rally crest, not a sky-high ramp
     skew: 0.35,
   },
   {
     id: 'back-straight-jump',
     name: 'Parabolica Approach Jump',
-    u: 0.775,
-    halfSpan: 0.018,
-    height: 3.3,
+    u: 0.812,
+    halfSpan: 0.0125,
+    height: 1.5, // ~45% of the old 3.3 m ramp
     skew: 0.38,
   },
 ];
@@ -141,9 +163,9 @@ export const PACE_NOTES: PaceNote[] = [
   { u: 0.34, callAt: 0.295, code: '2L-R', label: 'Chicane Left-Right · Roggia', dir: 'chicane-lr', severity: 2 },
   { u: 0.425, callAt: 0.385, code: '3R', label: '3 Right · Lesmo 1', dir: 'right', severity: 3 },
   { u: 0.485, callAt: 0.455, code: '3R', label: '3 Right · Lesmo 2', dir: 'right', severity: 3 },
-  { u: 0.565, callAt: 0.515, code: 'JUMP', label: 'Crest · Big Jump!', dir: 'jump', severity: 4 },
+  { u: 0.612, callAt: 0.555, code: 'JUMP', label: 'Crest · Jump!', dir: 'jump', severity: 4 },
   { u: 0.65, callAt: 0.60, code: '4L-R', label: 'Fast Chicane · Ascari', dir: 'chicane-lr', severity: 4 },
-  { u: 0.775, callAt: 0.725, code: 'JUMP', label: 'Flat Crest · Jump!', dir: 'jump', severity: 4 },
+  { u: 0.812, callAt: 0.762, code: 'JUMP', label: 'Flat Crest · Jump!', dir: 'jump', severity: 4 },
   { u: 0.855, callAt: 0.815, code: '4R', label: 'Long Right · Parabolica', dir: 'right', severity: 4 },
   { u: 0.96, callAt: 0.93, code: 'FLAT', label: 'Main Straight · Flat Out', dir: 'straight', severity: 6 },
 ];
@@ -215,6 +237,9 @@ export class RallyTrack {
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   readonly jumps = JUMPS;
   readonly paceNotes = PACE_NOTES;
+  readonly obstacles: Obstacle[] = [];
+  readonly trees: Obstacle[] = [];
+  readonly apexes: ChicaneApex[] = [];
 
   constructor(sampleCount = 480) {
     const pts = MONZA_CONTROL_POINTS;
@@ -290,6 +315,146 @@ export class RallyTrack {
     this.totalLength = cumS + Math.hypot(first.x - last.x, first.z - last.z);
     this.samples = samples;
     this.bounds = { minX, maxX, minZ, maxZ };
+    this.buildBarriersAndTrees();
+  }
+
+  /** Signed curvature: + = turning right, - = turning left. */
+  curvatureAt(i: number): number {
+    const n = this.samples.length;
+    const prev = this.samples[(i - 1 + n) % n];
+    const next = this.samples[(i + 1) % n];
+    const h0 = Math.atan2(prev.tx, -prev.tz);
+    const h1 = Math.atan2(next.tx, -next.tz);
+    let d = h1 - h0;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    const ds = Math.hypot(next.x - prev.x, next.z - prev.z) || 1;
+    return d / ds;
+  }
+
+  private buildBarriersAndTrees(): void {
+    const n = this.samples.length;
+    const zones: { name: string; u0: number; u1: number }[] = [
+      { name: 'Rettifilo', u0: 0.08, u1: 0.19 },
+      { name: 'Roggia', u0: 0.33, u1: 0.41 },
+      { name: 'Ascari', u0: 0.64, u1: 0.77 },
+    ];
+
+    for (const zone of zones) {
+      // Find local curvature peaks (apexes) inside the chicane, alternating direction.
+      const peaks: { i: number; k: number }[] = [];
+      for (let i = 0; i < n; i++) {
+        const u = this.samples[i].u;
+        if (u < zone.u0 || u > zone.u1) continue;
+        const k = this.curvatureAt(i);
+        const kp = this.curvatureAt((i - 1 + n) % n);
+        const kn = this.curvatureAt((i + 1) % n);
+        if (Math.abs(k) > 0.035 && Math.abs(k) >= Math.abs(kp) && Math.abs(k) >= Math.abs(kn)) {
+          const prev = peaks[peaks.length - 1];
+          if (prev && Math.sign(prev.k) === Math.sign(k) && Math.abs(i - prev.i) < 18) {
+            if (Math.abs(k) > Math.abs(prev.k)) peaks[peaks.length - 1] = { i, k };
+          } else {
+            peaks.push({ i, k });
+          }
+        }
+      }
+      for (const pk of peaks) {
+        const turn: 1 | -1 = pk.k > 0 ? 1 : -1;
+        const s = this.samples[pk.i];
+        this.apexes.push({ name: zone.name, u: s.u, turn });
+        // Inside apex: a short wall of hay bales just off the road edge, blocking the cut.
+        const inside = turn; // +lat is right, and right turn's inside is right
+        for (let b = -2; b <= 2; b++) {
+          const sb = this.samples[(pk.i + b * 2 + n) % n];
+          const lat = inside * (TRACK_HALF_WIDTH + 1.55 + Math.abs(b) * 0.15);
+          this.obstacles.push({
+            x: sb.x + sb.rx * lat,
+            z: sb.z + sb.rz * lat,
+            y: sb.y,
+            radius: 1.15,
+            kind: 'bale',
+          });
+        }
+        // Second row further inside so a committed straight-line cut still hits something solid.
+        for (let b = -1; b <= 1; b++) {
+          const sb = this.samples[(pk.i + b * 3 + n) % n];
+          const lat = inside * (TRACK_HALF_WIDTH + 3.6);
+          this.obstacles.push({
+            x: sb.x + sb.rx * lat,
+            z: sb.z + sb.rz * lat,
+            y: sb.y,
+            radius: 1.2,
+            kind: b === 0 ? 'timber' : 'bale',
+          });
+        }
+        // Outside braking-zone markers, a little before the apex, so running wide hits timber.
+        const before = this.samples[(pk.i - 8 + n) % n];
+        const outside = -inside;
+        for (let b = 0; b < 3; b++) {
+          const sb = this.samples[(pk.i - 10 + b * 2 + n) % n];
+          const lat = outside * (TRACK_HALF_WIDTH + 1.7);
+          this.obstacles.push({
+            x: sb.x + sb.rx * lat,
+            z: sb.z + sb.rz * lat,
+            y: sb.y,
+            radius: 0.85,
+            kind: 'timber',
+          });
+        }
+        void before;
+      }
+    }
+
+    // Dense tree trunks just beyond the narrow verge, both sides, all the way round.
+    // Extra trees hug the chicanes, Lesmos and the outside of Curva Grande & Parabolica.
+    const tightZones: [number, number][] = [
+      [0.08, 0.19], [0.20, 0.31], [0.33, 0.41], [0.42, 0.54], [0.64, 0.77], [0.84, 0.98],
+    ];
+    const inTight = (u: number) => tightZones.some(([a, b]) => u >= a && u <= b);
+
+    for (let i = 0; i < n; i++) {
+      const s = this.samples[i];
+      const dense = inTight(s.u);
+      const stride = dense ? 1 : 2;
+      if (i % stride !== 0) continue;
+      for (const side of [-1, 1]) {
+        const lat = side * (TREE_LINE_HALF_WIDTH + 0.55 + ((i * 7 + side) % 5) * 0.18);
+        const x = s.x + s.rx * lat;
+        const z = s.z + s.rz * lat;
+        if (this.distanceToCentreline(x, z) < TREE_LINE_HALF_WIDTH - 0.15) continue;
+        // Don't plant a tree on top of a chicane bale.
+        if (this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < 2.2)) continue;
+        this.trees.push({ x, z, y: s.y * 0.4, radius: 0.55, kind: 'tree' });
+      }
+      // Second rank of trunks just behind the edge line, so the forest reads as solid.
+      if (i % 2 === 0) {
+        for (const side of [-1, 1]) {
+          const lat = side * (TREE_LINE_HALF_WIDTH + 3.2 + (i % 3) * 0.4);
+          const x = s.x + s.rx * lat;
+          const z = s.z + s.rz * lat;
+          if (this.distanceToCentreline(x, z) < TREE_LINE_HALF_WIDTH + 1.6) continue;
+          this.trees.push({ x, z, y: 0, radius: 0.6, kind: 'tree' });
+        }
+      }
+    }
+  }
+
+  /** Nearest solid obstacle or tree trunk overlapping a circle of radius carR at (x, z). */
+  hitObstacle(x: number, z: number, carR: number): { obstacle: Obstacle; nx: number; nz: number; overlap: number } | null {
+    let best: { obstacle: Obstacle; nx: number; nz: number; overlap: number } | null = null;
+    const consider = (o: Obstacle) => {
+      const dx = x - o.x;
+      const dz = z - o.z;
+      const d = Math.hypot(dx, dz);
+      const minD = o.radius + carR;
+      if (d < minD && d > 1e-4) {
+        const overlap = minD - d;
+        if (!best || overlap > best.overlap) best = { obstacle: o, nx: dx / d, nz: dz / d, overlap };
+      }
+    };
+    for (const o of this.obstacles) consider(o);
+    for (const o of this.trees) consider(o);
+    return best;
   }
 
   /** Sample smoothly at normalised u in [0, 1). */

@@ -130,10 +130,13 @@ export class RallyAudio {
     // Gravel spray / slide hiss
     const gravAmt = car.airborne ? 0 : Math.min(1, car.dustIntensity * (car.handbraking ? 1.25 : 0.85));
     this.gravelGain.gain.setTargetAtTime(gravAmt * 0.22, now, 0.05);
-    this.gravelFilter.frequency.setTargetAtTime(900 + Math.min(1, car.speedKmh / 140) * 1400, now, 0.06);
+    this.gravelFilter.frequency.setTargetAtTime(900 + Math.min(1, car.speedKmh / 165) * 1400, now, 0.06);
 
     if (car.justLanded > 0.15) {
       this.playThump(car.justLanded);
+    }
+    if (car.justHit > 0.2) {
+      this.playThump(Math.min(1, car.justHit));
     }
   }
 

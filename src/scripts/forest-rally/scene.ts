@@ -8,6 +8,7 @@ import {
   RallyTrack,
   TRACK_HALF_WIDTH,
   VERGE_HALF_WIDTH,
+  TREE_LINE_HALF_WIDTH,
 } from './track';
 import type { CarState } from './physics';
 
@@ -71,6 +72,8 @@ export class RallyScene {
   cameraMode: CameraMode = 'chase';
 
   private carGroup: THREE.Group;
+  private ghostGroup: THREE.Group | null = null;
+  private ghostBody: THREE.Object3D | null = null;
   private carBodyGroup: THREE.Group;
   private frontLeftPivot: THREE.Group;
   private frontRightPivot: THREE.Group;
@@ -125,6 +128,7 @@ export class RallyScene {
     this.buildJumpMarkers();
     this.buildCornerChevrons();
     this.buildInstancedForest();
+    this.buildChicaneBarriers();
 
     // Build car
     const built = this.buildRallyCar();
@@ -135,6 +139,7 @@ export class RallyScene {
     this.wheelMeshes = built.wheels;
     this.brakeMat = built.brakeMat;
     this.scene.add(this.carGroup);
+    this.buildGhostCar();
 
     // Build dust particle pool
     this.buildDustPool();
@@ -152,7 +157,7 @@ export class RallyScene {
   private buildTrackRibbon(): void {
     // Cross-section across track width: outer-left verge -> left edge -> left rut -> centre -> right rut -> right edge -> outer-right verge
     const profile = [
-      { lat: -VERGE_HALF_WIDTH - 2.5, yOff: -0.42, col: new THREE.Color(PALETTE.ground) },
+      { lat: -VERGE_HALF_WIDTH - 1.6, yOff: -0.42, col: new THREE.Color(PALETTE.ground) },
       { lat: -VERGE_HALF_WIDTH, yOff: -0.16, col: PALETTE.verge },
       { lat: -TRACK_HALF_WIDTH, yOff: 0.0, col: PALETTE.dirtMain },
       { lat: -3.2, yOff: 0.02, col: PALETTE.dirtRut },
@@ -160,7 +165,7 @@ export class RallyScene {
       { lat: 3.2, yOff: 0.02, col: PALETTE.dirtRut },
       { lat: TRACK_HALF_WIDTH, yOff: 0.0, col: PALETTE.dirtMain },
       { lat: VERGE_HALF_WIDTH, yOff: -0.16, col: PALETTE.verge },
-      { lat: VERGE_HALF_WIDTH + 2.5, yOff: -0.42, col: new THREE.Color(PALETTE.ground) },
+      { lat: VERGE_HALF_WIDTH + 1.6, yOff: -0.42, col: new THREE.Color(PALETTE.ground) },
     ];
 
     const samples = this.track.samples;
@@ -441,14 +446,35 @@ export class RallyScene {
     const { minX, maxX, minZ, maxZ } = this.track.bounds;
     const pad = 110;
 
-    // 1) Ring of roadside forest trees cleanly outside VERGE_HALF_WIDTH + 4m
+    // 1) Dense roadside forest right up to the narrow verge / tree line
+    for (const tree of this.track.trees) {
+      if (rng() < 0.74) {
+        pineTransforms.push({
+          x: tree.x,
+          z: tree.z,
+          scale: 0.9 + rng() * 0.7,
+          rot: rng() * Math.PI * 2,
+          colIdx: Math.floor(rng() * PALETTE.pines.length),
+        });
+      } else {
+        birchTransforms.push({
+          x: tree.x,
+          z: tree.z,
+          scale: 0.85 + rng() * 0.55,
+          rot: rng() * Math.PI * 2,
+          colIdx: Math.floor(rng() * PALETTE.birchLeaves.length),
+        });
+      }
+    }
+
+    // Extra scattered trees a little further back, still close to the stage
     for (let i = 0; i < this.track.samples.length; i += 2) {
       const s = this.track.samples[i];
       for (const side of [-1, 1]) {
-        const dist = VERGE_HALF_WIDTH + 4.5 + rng() * 24;
-        const tx = s.x + s.rx * side * dist + (rng() - 0.5) * 4;
-        const tz = s.z + s.rz * side * dist + (rng() - 0.5) * 4;
-        if (this.track.distanceToCentreline(tx, tz) < VERGE_HALF_WIDTH + 3.5) continue;
+        const dist = TREE_LINE_HALF_WIDTH + 5.5 + rng() * 16;
+        const tx = s.x + s.rx * side * dist + (rng() - 0.5) * 3;
+        const tz = s.z + s.rz * side * dist + (rng() - 0.5) * 3;
+        if (this.track.distanceToCentreline(tx, tz) < TREE_LINE_HALF_WIDTH + 3.2) continue;
         if (rng() < 0.72) {
           pineTransforms.push({
             x: tx,
@@ -473,7 +499,7 @@ export class RallyScene {
     for (let k = 0; k < 520; k++) {
       const tx = minX - pad + rng() * (maxX - minX + pad * 2);
       const tz = minZ - pad + rng() * (maxZ - minZ + pad * 2);
-      if (this.track.distanceToCentreline(tx, tz) < VERGE_HALF_WIDTH + 5.0) continue;
+      if (this.track.distanceToCentreline(tx, tz) < TREE_LINE_HALF_WIDTH + 4.0) continue;
       if (rng() < 0.78) {
         pineTransforms.push({
           x: tx,
@@ -498,7 +524,7 @@ export class RallyScene {
       const bx = minX - 40 + rng() * (maxX - minX + 80);
       const bz = minZ - 40 + rng() * (maxZ - minZ + 80);
       const d = this.track.distanceToCentreline(bx, bz);
-      if (d < VERGE_HALF_WIDTH + 2.2 || d > 75) continue;
+      if (d < TREE_LINE_HALF_WIDTH + 1.4 || d > 75) continue;
       boulderTransforms.push({
         x: bx,
         z: bz,
@@ -766,6 +792,86 @@ export class RallyScene {
     p.life = 0;
     p.maxLife = 0.55 + Math.random() * 0.35;
     p.scale = scale;
+  }
+
+
+  private buildChicaneBarriers(): void {
+    const baleMat = new THREE.MeshLambertMaterial({ color: 0xe2d3a2 });
+    const baleBand = new THREE.MeshLambertMaterial({ color: 0xcbb98a });
+    const timberMat = new THREE.MeshLambertMaterial({ color: 0xc4a484 });
+    const stripeMat = new THREE.MeshLambertMaterial({ color: 0xd97d6c });
+    const baleGeo = new THREE.CylinderGeometry(1.05, 1.05, 1.15, 10);
+    baleGeo.rotateZ(Math.PI / 2);
+    const bandGeo = new THREE.CylinderGeometry(1.08, 1.08, 0.16, 10);
+    bandGeo.rotateZ(Math.PI / 2);
+    const postGeo = new THREE.BoxGeometry(0.28, 1.35, 0.28);
+    const boardGeo = new THREE.BoxGeometry(1.5, 0.42, 0.12);
+
+    for (const o of this.track.obstacles) {
+      const g = new THREE.Group();
+      if (o.kind === 'timber') {
+        const post = new THREE.Mesh(postGeo, timberMat);
+        post.position.y = 0.68;
+        const board = new THREE.Mesh(boardGeo, stripeMat);
+        board.position.y = 1.05;
+        g.add(post, board);
+      } else {
+        const bale = new THREE.Mesh(baleGeo, baleMat);
+        bale.position.y = 0.62;
+        const band = new THREE.Mesh(bandGeo, baleBand);
+        band.position.y = 0.62;
+        g.add(bale, band);
+      }
+      g.position.set(o.x, o.y, o.z);
+      this.scene.add(g);
+    }
+  }
+
+
+  private buildGhostCar(): void {
+    const ghost = this.carGroup.clone(true);
+    ghost.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const src = mesh.material;
+      const mats = Array.isArray(src) ? src : [src];
+      const cloned = mats.map((m) => {
+        const c = m.clone() as THREE.MeshStandardMaterial;
+        c.transparent = true;
+        c.opacity = 0.36;
+        c.depthWrite = false;
+        if ('emissive' in c && c.emissive) {
+          c.emissive = new THREE.Color(0xb7d4ea);
+          c.emissiveIntensity = 0.35;
+        }
+        return c;
+      });
+      mesh.material = Array.isArray(src) ? cloned : cloned[0];
+      mesh.castShadow = false;
+    });
+    ghost.visible = false;
+    this.ghostGroup = ghost;
+    this.ghostBody = ghost.children[0] ?? null;
+    this.scene.add(ghost);
+  }
+
+  setGhostPose(pose: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number } | null): void {
+    if (!this.ghostGroup) return;
+    if (!pose) {
+      this.ghostGroup.visible = false;
+      return;
+    }
+    this.ghostGroup.visible = true;
+    this.ghostGroup.position.set(pose.x, pose.y, pose.z);
+    this.ghostGroup.rotation.y = pose.yaw;
+    if (this.ghostBody) {
+      this.ghostBody.rotation.x = pose.pitch;
+      this.ghostBody.rotation.z = -pose.roll;
+    }
+  }
+
+  ghostVisible(): boolean {
+    return !!this.ghostGroup?.visible;
   }
 
   toggleCamera(): CameraMode {
