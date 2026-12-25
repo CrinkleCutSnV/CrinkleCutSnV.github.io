@@ -20,13 +20,16 @@
     "check:melee": "esbuild scripts/melee-sim.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.cache/melee-sim.mjs --format=esm && node node_modules/.cache/melee-sim.mjs",
     "test:melee": "node scripts/melee-tests.mjs",
     "check:synth": "esbuild scripts/synth-sim.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.cache/synth-sim.mjs --format=esm && node node_modules/.cache/synth-sim.mjs",
-    "test:synth": "npm run check:synth && esbuild scripts/synth-lib.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.cache/synth-lib.mjs --format=esm && node scripts/synth-tests.mjs"
+    "test:synth": "npm run check:synth && esbuild scripts/synth-lib.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.cache/synth-lib.mjs --format=esm && node scripts/synth-tests.mjs",
+    "test:rally": "node scripts/rally-tests.mjs"
   },
   "dependencies": {
     "astro": "^5.18.2",
+    "three": "^0.188.0",
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
     "playwright": "^1.64.1"
   },
   "private": true,

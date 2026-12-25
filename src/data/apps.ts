@@ -67,5 +67,15 @@ export const apps: AppCard[] = [
     colour: '#b388eb',
     tags: ['Music', 'Synth', 'Web Audio'],
     status: 'new',
+  },
+  {
+    slug: 'forest-rally',
+    title: 'Forest Rally',
+    blurb: 'A 3D Colin McRae-style gravel rally around a Monza-shaped dirt circuit in a pastel forest, with two big jumps, pace notes and dual-thumb portrait controls.',
+    emoji: '🏁',
+    icon: '/icons/forest-rally.svg',
+    colour: '#a8ba9a',
+    tags: ['Game', '3D', 'Rally'],
+    status: 'new',
   }
 ];

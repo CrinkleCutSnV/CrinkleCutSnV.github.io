@@ -1,0 +1,695 @@
+---
+// Forest Rally: portrait-phone-first 3D Monza dirt rally game with dual-thumb slide controls.
+---
+<div class="fr-shell" data-fr-root>
+  <!-- Top ~62% on portrait phone: 3D WebGL stage + compact pastel HUD -->
+  <div class="fr-stage">
+    <div class="fr-viewport" data-fr-viewport></div>
+
+    <!-- Top HUD row: Lap/Best | Colin McRae Pace Note | Monza Mini-map -->
+    <div class="fr-hud-top">
+      <div class="fr-timing">
+        <div class="fr-lap-row">
+          <span class="fr-lap" data-fr-lap>Lap 1</span>
+          <span class="fr-medal" data-fr-medal hidden></span>
+        </div>
+        <div class="fr-timer" data-fr-timer>0:00.00</div>
+        <div class="fr-best" data-fr-best>Best --:--.--</div>
+      </div>
+
+      <div class="fr-pace" data-fr-pace data-sev="1" data-dir="chicane-rl" aria-live="polite">
+        <span class="fr-pace-icon" data-fr-pace-icon></span>
+        <div class="fr-pace-text">
+          <span class="fr-pace-code" data-fr-pace-code>1R-L</span>
+          <span class="fr-pace-label" data-fr-pace-label>Tight Chicane · Rettifilo</span>
+        </div>
+      </div>
+
+      <div class="fr-map-wrap" title="Monza Dirt Circuit">
+        <canvas class="fr-minimap" data-fr-minimap width="96" height="96"></canvas>
+      </div>
+    </div>
+
+    <!-- Centre countdown / lap banner -->
+    <div class="fr-banner" data-fr-banner aria-live="assertive">3</div>
+
+    <!-- Bottom HUD row inside viewport: Speed/Gear | Status pills | Cam/Mute/Reset -->
+    <div class="fr-hud-bottom">
+      <div class="fr-speedo">
+        <span class="fr-gear" data-fr-gear>1</span>
+        <div class="fr-speed-stack">
+          <span class="fr-speed" data-fr-speed>0</span>
+          <span class="fr-unit">km/h</span>
+        </div>
+      </div>
+
+      <div class="fr-pills">
+        <span class="fr-status-pill fr-status-pill--hb" data-fr-hb-pill>HB</span>
+        <span class="fr-status-pill fr-status-pill--air" data-fr-air-pill>AIR!</span>
+      </div>
+
+      <div class="fr-actions">
+        <button type="button" class="fr-btn" data-fr-cam>Chase</button>
+        <button type="button" class="fr-btn" data-fr-mute aria-pressed="true">Sound</button>
+        <button type="button" class="fr-btn" data-fr-reset>Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom ~38% on portrait phone: Dual-thumb multi-touch slide deck -->
+  <div class="fr-deck" aria-label="Touch driving controls">
+    <!-- LEFT PAD: Slide UP = Gas, STRAIGHT DOWN = Brake, ANGLED DOWN-RIGHT = Handbrake -->
+    <div class="fr-pad fr-pad--left" data-fr-left-pad role="application" aria-label="Throttle, brake and angled handbrake slider">
+      <svg class="fr-guide-svg" viewBox="0 0 180 180" preserveAspectRatio="none" aria-hidden="true">
+        <!-- Main vertical throttle/brake channel -->
+        <line x1="76" y1="26" x2="76" y2="154" class="fr-track-line" vector-effect="non-scaling-stroke" />
+        <!-- Angled diagonal branch down-right into the HB pocket -->
+        <path d="M76 96 L142 146" class="fr-track-line fr-track-line--hb" vector-effect="non-scaling-stroke" />
+        <!-- Neutral centre tick -->
+        <circle cx="76" cy="90" r="6" class="fr-neutral-dot" />
+      </svg>
+
+      <span class="fr-pad-label fr-pad-label--gas">▲ GAS</span>
+      <span class="fr-pad-label fr-pad-label--brake">▼ BRAKE</span>
+
+      <!-- Marked angled HB pocket -->
+      <div class="fr-hb-zone" data-fr-hb-zone>
+        <span class="fr-hb-badge">HB</span>
+        <span class="fr-hb-sub">DRIFT</span>
+      </div>
+
+      <div class="fr-puck fr-puck--left" data-fr-left-puck>
+        <span class="fr-puck-grip"></span>
+      </div>
+    </div>
+
+    <!-- RIGHT PAD: Slide LEFT / RIGHT = Steering -->
+    <div class="fr-pad fr-pad--right" data-fr-right-pad role="application" aria-label="Steering slider">
+      <svg class="fr-guide-svg" viewBox="0 0 180 180" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="22" y1="90" x2="158" y2="90" class="fr-track-line" vector-effect="non-scaling-stroke" />
+        <line x1="90" y1="76" x2="90" y2="104" class="fr-centre-tick" vector-effect="non-scaling-stroke" />
+      </svg>
+
+      <span class="fr-pad-label fr-pad-label--steer-top">STEER</span>
+      <span class="fr-pad-label fr-pad-label--left">◄</span>
+      <span class="fr-pad-label fr-pad-label--right">►</span>
+
+      <div class="fr-puck fr-puck--right" data-fr-right-puck>
+        <span class="fr-puck-grip"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { initForestRally } from '../scripts/forest-rally/main';
+  const root = document.querySelector<HTMLElement>('[data-fr-root]');
+  if (root) initForestRally(root);
+</script>
+
+<style>
+  .fr-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: min(760px, calc(100dvh - 110px));
+    min-height: 540px;
+    background: #eef1ea;
+    border: 3px solid var(--ink, #2b2d42);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 6px 0 rgba(43, 45, 66, 0.14);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* 3D Stage */
+  .fr-stage {
+    position: relative;
+    flex: 1 1 63%;
+    min-height: 0;
+    background: #e6eef2;
+    overflow: hidden;
+  }
+
+  .fr-viewport {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .fr-viewport :global(canvas) {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  /* HUD Top */
+  .fr-hud-top {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .fr-timing {
+    background: rgba(247, 242, 232, 0.88);
+    backdrop-filter: blur(4px);
+    border: 2px solid rgba(54, 65, 77, 0.22);
+    border-radius: 11px;
+    padding: 5px 8px;
+    color: #36414d;
+    min-width: 90px;
+  }
+
+  .fr-lap-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #5c6b78;
+  }
+
+  .fr-medal {
+    font-size: 0.68rem;
+    background: #f3df9e;
+    color: #36414d;
+    border-radius: 99px;
+    padding: 0 5px;
+  }
+
+  .fr-timer {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.98rem;
+    font-weight: 900;
+    line-height: 1.15;
+  }
+
+  .fr-best {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #6a7885;
+  }
+
+  /* Colin McRae Pace Note Card */
+  .fr-pace {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(247, 242, 232, 0.92);
+    backdrop-filter: blur(4px);
+    border: 2px solid #d97d6c;
+    border-radius: 12px;
+    padding: 5px 9px;
+    color: #36414d;
+    max-width: 185px;
+    box-shadow: 0 3px 8px rgba(54, 65, 77, 0.12);
+  }
+
+  .fr-pace[data-sev="1"],
+  .fr-pace[data-sev="2"] {
+    border-color: #d96b5c;
+    background: rgba(252, 234, 229, 0.94);
+  }
+  .fr-pace[data-sev="3"],
+  .fr-pace[data-sev="4"] {
+    border-color: #e2a85f;
+    background: rgba(253, 245, 228, 0.94);
+  }
+  .fr-pace[data-sev="5"],
+  .fr-pace[data-sev="6"] {
+    border-color: #7ca382;
+    background: rgba(235, 245, 236, 0.94);
+  }
+  .fr-pace[data-dir="jump"] {
+    border-color: #d9824c;
+    background: rgba(255, 240, 220, 0.96);
+  }
+
+  .fr-pace-icon {
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    color: #36414d;
+  }
+
+  .fr-pace-icon :global(svg) {
+    width: 24px;
+    height: 24px;
+  }
+
+  .fr-pace-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .fr-pace-code {
+    font-size: 0.85rem;
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: 0.02em;
+  }
+
+  .fr-pace-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: #556270;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Monza Mini-map */
+  .fr-map-wrap {
+    background: rgba(247, 242, 232, 0.84);
+    backdrop-filter: blur(4px);
+    border: 2px solid rgba(54, 65, 77, 0.22);
+    border-radius: 12px;
+    padding: 3px;
+    width: 78px;
+    height: 78px;
+    flex: 0 0 auto;
+  }
+
+  .fr-minimap {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Countdown / Lap Banner */
+  .fr-banner {
+    position: absolute;
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%, -50%) scale(0.85);
+    padding: 8px 20px;
+    border-radius: 14px;
+    background: rgba(54, 65, 77, 0.86);
+    color: #f7f2e8;
+    font-size: 1.8rem;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 6;
+    white-space: nowrap;
+  }
+
+  .fr-banner.is-visible {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  /* HUD Bottom */
+  .fr-hud-bottom {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px;
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  .fr-speedo {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(247, 242, 232, 0.88);
+    backdrop-filter: blur(4px);
+    border: 2px solid rgba(54, 65, 77, 0.22);
+    border-radius: 11px;
+    padding: 4px 9px 4px 6px;
+    color: #36414d;
+  }
+
+  .fr-gear {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: #7c98b3;
+    color: #fff;
+    font-weight: 900;
+    font-size: 0.92rem;
+    display: grid;
+    place-items: center;
+  }
+
+  .fr-speed-stack {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+  }
+
+  .fr-speed {
+    font-variant-numeric: tabular-nums;
+    font-size: 1.25rem;
+    font-weight: 900;
+    line-height: 1;
+    min-width: 2.2ch;
+    text-align: right;
+  }
+
+  .fr-unit {
+    font-size: 0.65rem;
+    font-weight: 800;
+    color: #6a7885;
+  }
+
+  .fr-pills {
+    position: absolute;
+    left: 50%;
+    bottom: 42px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  .fr-status-pill {
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    padding: 3px 8px;
+    border-radius: 99px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+  }
+
+  .fr-status-pill--hb {
+    background: #d96b5c;
+    color: #fff;
+  }
+
+  .fr-status-pill--air {
+    background: #e2a85f;
+    color: #2b2d42;
+  }
+
+  .fr-status-pill.is-on {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .fr-actions {
+    display: flex;
+    gap: 4px;
+    pointer-events: auto;
+  }
+
+  .fr-btn {
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 5px 8px;
+    border-radius: 9px;
+    border: 2px solid rgba(54, 65, 77, 0.25);
+    background: rgba(247, 242, 232, 0.9);
+    color: #36414d;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .fr-btn:active {
+    transform: translateY(1px);
+  }
+
+  /* Dual-Thumb Control Deck */
+  .fr-deck {
+    flex: 0 0 37%;
+    min-height: 196px;
+    max-height: 270px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #dfe5d9;
+    border-top: 2px solid rgba(54, 65, 77, 0.18);
+    touch-action: none;
+  }
+
+  .fr-pad {
+    position: relative;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #f4f1e8 0%, #eae4d6 100%);
+    border: 2px solid rgba(54, 65, 77, 0.24);
+    box-shadow: inset 0 2px 6px rgba(54, 65, 77, 0.08);
+    touch-action: none;
+    overflow: hidden;
+    cursor: grab;
+  }
+
+  .fr-pad.is-active {
+    border-color: #7c98b3;
+    cursor: grabbing;
+  }
+
+  .fr-pad.is-gas {
+    box-shadow: inset 0 0 0 2px rgba(124, 163, 130, 0.45);
+  }
+
+  .fr-pad.is-brake {
+    box-shadow: inset 0 0 0 2px rgba(217, 125, 108, 0.45);
+  }
+
+  .fr-pad.is-hb {
+    border-color: #d96b5c;
+    box-shadow: inset 0 0 0 3px rgba(217, 107, 92, 0.45);
+  }
+
+  .fr-guide-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .fr-track-line {
+    stroke: rgba(54, 65, 77, 0.2);
+    stroke-width: 12;
+    stroke-linecap: round;
+  }
+
+  .fr-track-line--hb {
+    stroke: rgba(217, 107, 92, 0.34);
+    stroke-width: 11;
+    stroke-dasharray: 2 0;
+  }
+
+  .fr-neutral-dot {
+    fill: rgba(54, 65, 77, 0.28);
+  }
+
+  .fr-centre-tick {
+    stroke: rgba(54, 65, 77, 0.3);
+    stroke-width: 4;
+    stroke-linecap: round;
+  }
+
+  .fr-pad-label {
+    position: absolute;
+    font-size: 0.7rem;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    color: #5c6b78;
+    pointer-events: none;
+  }
+
+  .fr-pad-label--gas {
+    top: 8px;
+    left: 42%;
+    transform: translateX(-50%);
+    color: #557a5b;
+  }
+
+  .fr-pad-label--brake {
+    bottom: 8px;
+    left: 42%;
+    transform: translateX(-50%);
+    color: #9e5a4f;
+  }
+
+  .fr-pad-label--steer-top {
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .fr-pad-label--left {
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.9rem;
+  }
+
+  .fr-pad-label--right {
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.9rem;
+  }
+
+  /* Angled Handbrake Pocket on Left Pad */
+  .fr-hb-zone {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 54px;
+    height: 46px;
+    border-radius: 12px;
+    background: rgba(217, 107, 92, 0.14);
+    border: 2px dashed rgba(217, 107, 92, 0.55);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
+  }
+
+  .fr-hb-badge {
+    font-size: 0.82rem;
+    font-weight: 900;
+    color: #b84b3e;
+    line-height: 1;
+  }
+
+  .fr-hb-sub {
+    font-size: 0.55rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #b84b3e;
+    opacity: 0.85;
+  }
+
+  .fr-hb-zone.is-engaged {
+    background: #d96b5c;
+    border-style: solid;
+    border-color: #9e382c;
+    transform: scale(1.06);
+  }
+
+  .fr-hb-zone.is-engaged .fr-hb-badge,
+  .fr-hb-zone.is-engaged .fr-hb-sub {
+    color: #fff;
+  }
+
+  /* Sliding Thumb Pucks */
+  .fr-puck {
+    position: absolute;
+    width: 56px;
+    height: 56px;
+    margin-left: -28px;
+    margin-top: -28px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dbe4eb 58%, #b7c6d3 100%);
+    border: 3px solid #4a5a6a;
+    box-shadow: 0 4px 10px rgba(43, 45, 66, 0.22);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    will-change: transform;
+  }
+
+  .fr-puck--left {
+    left: 42%;
+    top: 50%;
+  }
+
+  .fr-puck--right {
+    left: 50%;
+    top: 50%;
+  }
+
+  .fr-puck-grip {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid rgba(74, 90, 106, 0.35);
+    background: rgba(124, 152, 179, 0.25);
+  }
+
+  .fr-pad.is-hb .fr-puck--left {
+    border-color: #9e382c;
+    background: radial-gradient(circle at 35% 30%, #ffe6e1 0%, #f09d90 60%, #d96b5c 100%);
+  }
+
+  /* Portrait phone full-viewport polish (390x844 and similar) */
+  @media (max-width: 640px) {
+    .fr-shell {
+      height: calc(100dvh - 148px);
+      min-height: 500px;
+      border-radius: 14px;
+      border-width: 2px;
+    }
+
+    .fr-timing {
+      min-width: 78px;
+      padding: 4px 6px;
+    }
+
+    .fr-timer {
+      font-size: 0.88rem;
+    }
+
+    .fr-pace {
+      max-width: 152px;
+      padding: 4px 7px;
+      gap: 4px;
+    }
+
+    .fr-pace-code {
+      font-size: 0.78rem;
+    }
+
+    .fr-pace-label {
+      font-size: 0.6rem;
+    }
+
+    .fr-map-wrap {
+      width: 66px;
+      height: 66px;
+    }
+
+    .fr-btn {
+      font-size: 0.66rem;
+      padding: 4px 6px;
+    }
+
+    .fr-deck {
+      flex: 0 0 37%;
+      min-height: 190px;
+      gap: 8px;
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .fr-hb-zone {
+      width: 50px;
+      height: 44px;
+      right: 6px;
+      bottom: 6px;
+    }
+  }
+</style>

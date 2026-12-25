@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90">
+  <g stroke="#2b2d42" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Pastel sky & hill -->
+    <path d="M6 72 Q36 52 68 62 T114 58 L114 82 L6 82 Z" fill="#c8a68a"/>
+    <!-- Pastel pine trees -->
+    <path d="M18 62 L26 36 L34 62 Z" fill="#8da88e"/>
+    <path d="M92 60 L102 30 L112 60 Z" fill="#77947b"/>
+    <path d="M78 58 L86 38 L94 58 Z" fill="#a8ba9a"/>
+    <!-- Dust puffs -->
+    <circle cx="24" cy="68" r="7" fill="#efe4d4" stroke="#8a7968" stroke-width="2.5"/>
+    <circle cx="34" cy="70" r="5" fill="#f5ece0" stroke="#8a7968" stroke-width="2.5"/>
+    <!-- Boxy 90s rally car (pastel slate-blue) -->
+    <path d="M36 62 L40 50 L50 42 L74 42 L84 52 L92 54 L94 64 L34 64 Z" fill="#7c98b3"/>
+    <!-- Rally stripe -->
+    <path d="M36 58 L92 58" stroke="#f3df9e" stroke-width="4"/>
+    <!-- Windows -->
+    <path d="M51 45 L62 45 L62 52 L44 52 Z" fill="#dce7ee"/>
+    <path d="M65 45 L73 45 L80 52 L65 52 Z" fill="#dce7ee"/>
+    <!-- Rear wing -->
+    <path d="M35 49 L41 49 L43 52" fill="none"/>
+    <!-- Wheels -->
+    <circle cx="48" cy="66" r="8" fill="#3a3d4a"/>
+    <circle cx="48" cy="66" r="3.5" fill="#f5efe6"/>
+    <circle cx="79" cy="66" r="8" fill="#3a3d4a"/>
+    <circle cx="79" cy="66" r="3.5" fill="#f5efe6"/>
+  </g>
+</svg>

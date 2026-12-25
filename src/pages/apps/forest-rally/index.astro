@@ -1,0 +1,38 @@
+---
+import Base from '../../../layouts/Base.astro';
+import ForestRally from '../../../components/ForestRally.astro';
+---
+<Base title="Forest Rally · CrinkleCutSnV's playground" description="A 3D Colin McRae-inspired forest rally game on a Monza-shaped dirt circuit with jumps and dual-thumb portrait phone controls.">
+  <section class="wrap game-page">
+    <div class="title-row">
+      <h1>Forest Rally 🏁</h1>
+      <a class="back" href="/">← All apps</a>
+    </div>
+    <ForestRally />
+    <details class="how">
+      <summary>How to play</summary>
+      <ul>
+        <li><strong>On your phone (portrait):</strong> slide your <strong>left thumb</strong> up for gas, straight down for brake (and reverse when stopped), or <strong>down-right into the angled HB notch</strong> to pull the handbrake and flick the tail around tight chicanes. Slide your <strong>right thumb</strong> left and right to steer.</li>
+        <li><strong>On a computer:</strong> <kbd>W</kbd>/<kbd>S</kbd> or <kbd>↑</kbd>/<kbd>↓</kbd> for gas and brake, <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> to steer, <kbd>Space</kbd> for handbrake, <kbd>C</kbd> to switch camera (chase / bonnet), <kbd>R</kbd> to reset to the track, and <kbd>M</kbd> to mute.</li>
+        <li><strong>The stage:</strong> a dirt rally circuit shaped like Monza winding through a pastel forest, complete with Rettifilo, Curva Grande, Roggia, the Lesmos, Ascari, Parabolica and <strong>two dirt jumps</strong> on the fast straights.</li>
+        <li><strong>Medals:</strong> beat <strong>0:54.00</strong> for Bronze, <strong>0:46.00</strong> for Silver, and <strong>0:40.00</strong> for Gold.</li>
+      </ul>
+    </details>
+  </section>
+</Base>
+<style>
+  .game-page { padding-bottom: 1.5rem; }
+  .title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  h1 { font-size: clamp(1.35rem, 4vw, 2.2rem); margin: .2rem 0 .5rem; }
+  .back { font-weight: 700; text-decoration: none; }
+  .how { margin-top: 1.2rem; max-width: 70ch; line-height: 1.5; }
+  .how summary { font-weight: 800; cursor: pointer; }
+  .how ul { padding-left: 1.25rem; }
+  .how li { margin: .35rem 0; }
+  kbd { font: inherit; font-size: .85em; font-weight: 800; border: 2px solid var(--ink); border-radius: 6px; padding: 0 .3rem; background: #fff; }
+  @media (max-width: 640px) {
+    .game-page { padding-left: .45rem; padding-right: .45rem; padding-bottom: .75rem; }
+    .title-row { margin-bottom: .25rem; }
+    h1 { font-size: 1.2rem; margin: .15rem 0 .25rem; }
+  }
+</style>
